@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090d18" />
+    <meta name="description" content="Explore strange new worlds in Sun Explorer, a 3D space exploration game." />
+    <title>Sun Explorer — The frontier is yours</title>
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div class="vignette"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Sun Explorer home">
+        <span class="brand-mark">✳</span>
+        <span>SUN<span class="brand-light">EXPLORER</span></span>
+      </a>
+      <div class="topbar-center"><span class="live-dot"></span> <span id="sector-label">SECTOR 0 · 0 · 0</span> <span class="topbar-divider">/</span> <span id="mode-label">ON FOOT</span></div>
+      <div class="topbar-actions"><button class="icon-button" id="hud-button" aria-label="Toggle cinematic HUD" title="Hide interface (H)">◉</button><button class="icon-button" id="inventory-button" aria-label="Open inventory" title="Inventory (I)">▤</button><button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause game">Ⅱ</button><button class="icon-button" id="sound-button" aria-label="Toggle sound" title="Toggle sound">◖))</button></div>
+    </header>
+
+    <main>
+      <aside class="mission-card glass">
+        <div class="eyebrow"><span class="eyebrow-line"></span> CURRENT MISSION</div>
+        <h1>Small steps.<br /><span>New worlds.</span></h1>
+        <p>Explore the frontier, collect what you find, and make it back to your ship.</p>
+        <div class="mission-progress">
+          <div class="progress-label"><span>FIELD SAMPLES</span><strong id="mission-count">0 / 3</strong></div>
+          <div class="progress-track"><div id="mission-fill"></div></div>
+        </div>
+        <div class="mission-status"><span class="status-icon">✦</span><span id="mission-hint">Find a glowing resource nearby</span></div>
+        <div class="suit-vitals" aria-label="Suit status">
+          <div class="vital-row"><span>HEALTH</span><strong id="health-value">100%</strong><div class="vital-track"><i id="health-fill"></i></div></div>
+          <div class="vital-row"><span>SHIELD</span><strong id="shield-value">100%</strong><div class="vital-track"><i id="shield-fill"></i></div></div>
+          <div class="vital-row"><span>OXYGEN</span><strong id="oxygen-value">100%</strong><div class="vital-track"><i id="oxygen-fill"></i></div></div>
+        </div>
+      </aside>
+
+      <section class="planet-card glass" aria-label="Current planet">
+        <div class="planet-visual" id="planet-visual"><span class="planet-orbit"></span><span class="planet-core"></span></div>
+        <div class="planet-info">
+          <span class="eyebrow">YOU ARE EXPLORING</span>
+          <strong id="planet-name">VERDANT</strong>
+          <span id="planet-description">THE LIVING FRONTIER</span>
+        </div>
+        <span class="planet-weather" id="planet-weather">18°</span>
+      </section>
+
+      <section class="resources-card glass" aria-label="Collected resources">
+        <div class="eyebrow">FIELD INVENTORY <span class="inventory-count" id="inventory-total">0</span></div>
+        <div class="resource-row"><span class="resource-icon crystal-icon">◆</span><span>Sun crystal</span><strong id="count-crystal">0</strong></div>
+        <div class="resource-row"><span class="resource-icon alloy-icon">⬡</span><span>Star alloy</span><strong id="count-alloy">0</strong></div>
+        <div class="resource-row"><span class="resource-icon ice-icon">✳</span><span>Frost glass</span><strong id="count-ice">0</strong></div>
+        <button class="upgrade-button" id="upgrade-button"><span>✧</span> TUNE YOUR SHIP <small id="upgrade-cost">3 ◆ · 2 ⬡</small></button>
+      </section>
+
+      <section class="systems-card glass">
+        <div class="eyebrow">STAR CHART <span class="chart-live">● LIVE</span></div>
+        <div class="destination-list" id="destination-list"></div>
+        <div class="chart-footnote" id="chart-footnote">Board your ship to travel between worlds</div>
+      </section>
+
+      <div class="center-reticle" id="reticle"><span></span></div>
+      <div class="interaction-prompt" id="interaction-prompt"><span class="keycap" id="interaction-key">E</span><span id="interaction-text">HARVEST RESOURCE</span></div>
+      <div class="toast" id="toast" role="status"></div>
+
+      <section class="bottom-hud">
+        <div class="control-hint glass" id="control-hint"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>MOVE</span><i></i><span class="keycap">E</span><span>INTERACT</span><i></i><span class="keycap">SHIFT</span><span>SPRINT</span></div>
+        <button class="view-button glass" id="view-button"><span class="view-icon">◎</span> <span>CLICK TO EXPLORE</span> <span class="view-arrow">↗</span></button>
+        <div class="coordinates glass"><span class="coordinates-dot"></span><span id="coordinates">X 000 · Z 000</span><span class="coordinates-divider"></span><span id="altitude">ALT 02M</span></div>
+      </section>
+
+      <div class="ship-hud glass" id="ship-hud">
+        <div class="ship-hud-top"><span class="live-dot"></span> PIONEER · FLIGHT SYSTEMS</div>
+        <div class="ship-altitude"><span>ALTITUDE</span><strong id="ship-altitude">02 <small>M</small></strong></div>
+        <div class="altitude-meter"><div id="altitude-fill"></div></div>
+        <div class="ship-actions"><span><kbd>SPACE</kbd> ASCEND</span><span><kbd>CTRL</kbd> DESCEND</span><span><kbd>C</kbd> CAMERA</span><span><kbd>M</kbd> CHART</span></div>
+      </div>
+
+      <section class="chart-overlay hidden" id="chart-overlay" aria-label="Star chart">
+        <div class="chart-modal glass">
+          <div class="chart-modal-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> PIONEER NAVIGATION</span><h2>Pick a horizon.</h2><p>Choose a world. Your ship will set down at its landing zone.</p></div><button class="chart-close" id="chart-close" aria-label="Close star chart">×</button></div>
+          <div class="chart-modal-destinations" id="chart-destination-list"></div>
+          <div class="chart-modal-footer"><span>FLIGHT PATH CALCULATED</span><span>NO FUEL REQUIRED <b>✳</b></span></div>
+        </div>
+      </section>
+
+      <section class="chart-overlay hidden" id="inventory-overlay" aria-label="Inventory and ship workshop">
+        <div class="inventory-modal glass">
+          <div class="chart-modal-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> FIELD KIT & WORKSHOP</span><h2>Make yourself at home.</h2><p>Keep an eye on your supplies. Give your ship a little personality.</p></div><button class="chart-close" id="inventory-close" aria-label="Close inventory">×</button></div>
+          <div class="inventory-layout">
+            <section class="inventory-pane"><div class="pane-heading"><span>BACKPACK</span><span id="backpack-total">0 / 24</span></div><div class="inventory-slots" id="inventory-slots"></div><div class="crafting-card"><div><strong>Oxygen canister</strong><small>Restores 40% suit oxygen</small></div><span id="oxygen-cells">×1</span><button id="craft-oxygen">CRAFT · 1 ◆ + 1 ⬡</button><button id="use-oxygen">USE CANISTER</button></div><div class="field-guide"><span class="guide-icon">◉</span><span><strong>FIELD GUIDE</strong><small><b id="discovery-count">0</b> lifeforms documented</small></span><span class="guide-meter" id="guide-status">UNSTARTED</span></div></section>
+            <section class="workshop-pane"><div class="pane-heading"><span>SHIP WORKSHOP</span><span id="engine-level">ENGINE · MK I</span></div><div class="ship-preview"><span class="preview-wing"></span><span class="preview-body"></span><span class="preview-cockpit"></span><span class="preview-engine"></span></div><span class="workshop-label">HULL FINISH</span><div class="paint-options" id="paint-options"></div><small class="paint-description" id="paint-description">PIONEER STANDARD · READY FOR ANYWHERE</small><button class="workshop-upgrade" id="workshop-upgrade">TUNE ENGINE <small>3 ◆ · 2 ⬡</small></button></section>
+          </div>
+          <div class="chart-modal-footer"><span>FIELD NOTES AUTOSAVED</span><span><kbd>I</kbd> CLOSE PACK <b>✳</b></span></div>
+        </div>
+      </section>
+
+      <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
+        <div class="touch-pad">
+          <button data-key="KeyW" aria-label="Move forward">↑</button>
+          <button data-key="KeyA" aria-label="Move left">←</button>
+          <button data-key="KeyS" aria-label="Move backward">↓</button>
+          <button data-key="KeyD" aria-label="Move right">→</button>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-interact" class="touch-interact" aria-label="Interact">E</button>
+          <button data-key="ShiftLeft" aria-label="Sprint or boost">⚡</button>
+          <button data-key="Space" aria-label="Ascend">↑</button>
+          <button data-key="ControlLeft" aria-label="Descend">↓</button>
+          <button id="touch-chart" aria-label="Open star chart">✳</button>
+          <button id="touch-camera" aria-label="Change ship camera">◎</button>
+          <button id="touch-inventory" aria-label="Open inventory">▤</button>
+          <button id="touch-terrain-tool" aria-label="Cycle terrain tool">T</button>
+          <button id="touch-terrain-apply" aria-label="Apply terrain tool">G</button>
+        </div>
+        <span class="touch-look-hint">DRAG TO LOOK</span>
+      </div>
+
+      <div class="lock-overlay" id="lock-overlay">
+        <div class="lock-card glass">
+          <span class="lock-orbit">✳</span>
+          <h2>THE FRONTIER<br /><span>IS YOURS.</span></h2>
+          <p>One small ship. A whole lot of somewhere.</p>
+          <button id="start-button">BEGIN EXPLORING <span>↗</span></button>
+          <div class="lock-note" id="start-note">WASD TO MOVE <i>·</i> E TO INTERACT <i>·</i> ESC TO PAUSE</div>
+        </div>
+      </div>
+
+      <div class="pause-overlay hidden" id="pause-overlay">
+        <div class="pause-card glass"><span class="eyebrow">FLIGHT PAUSED</span><h2>Take your time.</h2><p>The stars aren't going anywhere.</p><button id="resume-button">BACK TO THE FRONTIER <span>↗</span></button></div>
+      </div>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
