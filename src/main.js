@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createShip, setShipEngineState, setShipLandingGear, updateShipSystems } from './ship.js';
+import { createStation } from './station.js';
 
 const planetProfiles = [
   { biome: 'earthlike', prefix: 'VERDANT', sub: 'THE LIVING FRONTIER', color: 0x59866f, light: 0x91c98f, dark: 0x273b45, sky: 0xd4a28d, skyUpper: 0x5b7f9b, fog: 0xb9a797, ground: 0x596a58, hill: 0x7f9161, rock: 0x5e6256, crystal: 0xffc971, crystalName: 'Sun crystal', resource: 'crystal', temperature: [16, 24], cloudColor: 0xffedd7, cloudOpacity: .42, cloudBase: 48, cloudThickness: 44, hasWater: true, waterColor: 0x4e9e9c },
@@ -14,10 +16,47 @@ const planetProfiles = [
   { biome: 'barren', prefix: 'KAIROS', sub: 'THE EMPTY REACH', color: 0x8c8580, light: 0xc6bbb0, dark: 0x3e4148, sky: 0xb5a99f, skyUpper: 0x505664, fog: 0x98918d, ground: 0x77716d, hill: 0x9b938a, rock: 0x55545a, crystal: 0xc9a98c, crystalName: 'Star alloy', resource: 'alloy', temperature: [-42, 48], cloudColor: 0xc6bdb0, cloudOpacity: .16, cloudBase: 64, cloudThickness: 18, hasWater: false },
   { biome: 'exotic', prefix: 'MIRR', sub: 'THE PRISMATIC WASTE', color: 0x8a6fb0, light: 0xefabd8, dark: 0x34345e, sky: 0xc4a3c8, skyUpper: 0x414d80, fog: 0x9e86a8, ground: 0x615278, hill: 0x9b75a0, rock: 0x49405f, crystal: 0xf4a9eb, crystalName: 'Lumen gel', resource: 'crystal', temperature: [-12, 34], cloudColor: 0xe7b3dd, cloudOpacity: .4, cloudBase: 44, cloudThickness: 46, hasWater: false }
 ];
+const terrainMaterials = ['soil', 'meadow', 'stone', 'sand', 'basalt', 'ice', 'silt', 'wetland', 'crystal', 'cave'];
+const terrainZoneLayouts = {
+  earthlike: ['plain', 'hills', 'mountains', 'river', 'marsh', 'cave', 'ocean'],
+  volcanic: ['plain', 'hills', 'mountains', 'volcano', 'lavapool', 'cave', 'river'],
+  glacier: ['plain', 'mountains', 'glacier', 'icepool', 'river', 'cave', 'hills'],
+  sponge: ['plain', 'hills', 'mountains', 'river', 'marsh', 'cave', 'crystal'],
+  jelly: ['plain', 'hills', 'mountains', 'ocean', 'river', 'cave', 'crystal'],
+  gas: ['plain', 'hills', 'mountains', 'ocean', 'icepool', 'cave', 'crystal'],
+  desert: ['plain', 'dunes', 'hills', 'mountains', 'river', 'ocean', 'cave'],
+  toxic: ['plain', 'marsh', 'hills', 'mountains', 'river', 'waterpool', 'cave'],
+  radioactive: ['plain', 'mountains', 'crystal', 'volcano', 'lavapool', 'icepool', 'cave'],
+  marsh: ['plain', 'marsh', 'river', 'waterpool', 'hills', 'cave', 'ocean'],
+  barren: ['plain', 'hills', 'mountains', 'dunes', 'crater', 'icepool', 'cave'],
+  exotic: ['plain', 'hills', 'mountains', 'crystal', 'ocean', 'icepool', 'cave']
+};
+const terrainZoneMaterials = {
+  plain: 'soil', hills: 'meadow', mountains: 'stone', dunes: 'sand',
+  volcano: 'basalt', lavapool: 'basalt', river: 'silt', glacier: 'ice',
+  icepool: 'ice', ocean: 'silt', waterpool: 'wetland', marsh: 'wetland',
+  cave: 'cave', crystal: 'crystal', crater: 'stone'
+};
+const terrainZoneLabels = {
+  plain: 'PLAINS', hills: 'ROLLING HILLS', mountains: 'MOUNTAINS',
+  dunes: 'DUNE SEA', volcano: 'VOLCANIC RIDGE', lavapool: 'LAVA FIELDS',
+  river: 'RIVER VALLEY', glacier: 'GLACIER', icepool: 'ICE POOL',
+  ocean: 'OCEAN', waterpool: 'WATER POOL', marsh: 'MARSHLAND',
+  cave: 'CAVE SYSTEM', crystal: 'CRYSTAL FIELDS', crater: 'CRATERLAND'
+};
 const neighborOffsets = [
   [0, 0, -1], [1, 0, 0], [-1, 0, 0],
   [0, 1, 0], [0, -1, 0], [0, 0, 1]
 ];
+const weatherLabels = {
+  CLEAR: 'CLEAR', 'HIGH WIND': 'WIND', 'LIGHT RAIN': 'RAIN', 'HEAVY RAIN': 'RAIN',
+  SNOWFALL: 'SNOW', BLIZZARD: 'SNOW', ASHFALL: 'ASH', 'HEAT HAZE': 'HAZE',
+  'TOXIC SPORES': 'SPORES', 'ACID RAIN': 'ACID', 'CLOUD SURGE': 'CLOUDS',
+  'ELECTRIC STORM': 'STORM', 'SPORE DRIFT': 'SPORES', MIST: 'MIST',
+  'LUMEN MIST': 'MIST', 'ION RAIN': 'RAIN', 'DUST FRONT': 'DUST',
+  SANDSTORM: 'DUST', 'ION SQUALL': 'SQUALL', FALLOUT: 'FALLOUT',
+  'DENSE FOG': 'FOG', 'DUST DEVIL': 'DUST', 'PRISMATIC HAZE': 'HAZE'
+};
 const originNeighborBiomes = {
   '0,0,-1': 'volcanic',
   '1,0,0': 'glacier',
@@ -47,8 +86,8 @@ function createPlanetAt(x, y, z) {
   const reliefStyles = [
     { name: 'CALM', scale: .48 },
     { name: 'ROLLING', scale: .9 },
-    { name: 'MOUNTAINOUS', scale: 1.65 },
-    { name: 'FRACTURED', scale: 1.3 }
+    { name: 'MOUNTAINOUS', scale: 1.38 },
+    { name: 'FRACTURED', scale: 1.15 }
   ];
   const relief = home ? reliefStyles[1] : reliefStyles[Math.floor(random() * reliefStyles.length)];
   const temperature = profile.temperature[0] + Math.floor(random() * (profile.temperature[1] - profile.temperature[0] + 1));
@@ -66,14 +105,16 @@ function createPlanetAt(x, y, z) {
     barren: ['DUST DEVIL', 'CLEAR', 'CLEAR'],
     exotic: ['PRISMATIC HAZE', 'LUMEN MIST', 'CLEAR']
   };
+  const oceanWorld = Boolean(profile.hasWater && hash % 13 === 3);
   const suffix = hash.toString(36).slice(-3).toUpperCase();
   return {
     ...profile,
     id: `world_${x}_${y}_${z}`,
     name: home || originBiome ? profile.prefix : `${profile.prefix} ${suffix}`,
-    sub: `${profile.sub} · ${relief.name} TERRAIN`,
+    sub: `${profile.sub} · ${relief.name} TERRAIN${oceanWorld ? ' · WATERWORLD' : ''}`,
     weather: `${temperature < 0 ? '−' : ''}${Math.abs(temperature)}°`,
     weatherType: weatherByBiome[profile.biome][Math.floor(random() * weatherByBiome[profile.biome].length)],
+    oceanWorld,
     seed: (hash % 1000000) / 1000,
     grid: { x, y, z },
     relief: relief.name,
@@ -85,13 +126,24 @@ let planets = [];
 let activePlanet = createPlanetAt(0, 0, 0);
 let spacePlanetPositions = Object.create(null);
 const terrainEdits = new Map();
+const surfaceRegionCache = new Map();
+const terrainMaterialCache = new Map();
+const terrainPaletteCache = new Map();
+const surfaceColorA = new THREE.Color();
+const surfaceColorB = new THREE.Color();
+const snowSurfaceColor = new THREE.Color(0xeaf4f1);
 let terrainTool = 'MINE';
+let terrainRadius = 4.5;
 let terrainWeather = null;
 let weatherParticles = null;
 const animatedWater = [];
 let caveProfileCache = null;
 const floatingIslands = [];
 const windPlants = [];
+let riverProfileCache = null;
+let waterSurfaceLevel = 0;
+let underwater = false;
+let planetaryFog = null;
 
 function updatePlanetNeighborhood() {
   planets = [activePlanet];
@@ -109,26 +161,40 @@ updatePlanetNeighborhood();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(planets[0].sky);
 scene.fog = new THREE.Fog(planets[0].fog, 74, 235);
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 900);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 1600);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 document.querySelector('#game').appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x526048, 1.5));
+const skyLight = new THREE.HemisphereLight(0xdce9ff, 0x59664f, 1.05);
+scene.add(skyLight);
+const ambientFill = new THREE.AmbientLight(0x9eabb2, .22);
+scene.add(ambientFill);
 const sunlight = new THREE.DirectionalLight(0xffd5a5, 2.8);
 sunlight.position.set(-58, 61, -156);
 sunlight.castShadow = true;
-sunlight.shadow.mapSize.set(1024, 1024);
+sunlight.shadow.mapSize.set(2048, 2048);
 sunlight.shadow.camera.left = -80;
 sunlight.shadow.camera.right = 80;
 sunlight.shadow.camera.top = 80;
 sunlight.shadow.camera.bottom = -80;
+sunlight.shadow.camera.near = .5;
+sunlight.shadow.camera.far = 420;
+sunlight.shadow.bias = -.00012;
+sunlight.shadow.normalBias = .035;
 scene.add(sunlight);
+scene.add(sunlight.target);
+let planetaryEnvironment = null;
+let deepSpaceBackground = null;
+const skyMoons = [];
 
 const world = new THREE.Group();
 scene.add(world);
@@ -137,22 +203,37 @@ scene.add(distantSystem);
 const spaceSystem = new THREE.Group();
 spaceSystem.visible = false;
 scene.add(spaceSystem);
+const meteorSystem = new THREE.Group();
+scene.add(meteorSystem);
+const shootingStars = [];
 const CHUNK_SIZE = 16;
+const TERRAIN_SUBDIVISIONS = CHUNK_SIZE * 2;
 const VIEW_RADIUS = 5;
+const MID_TERRAIN_SEGMENTS = 64;
+const MID_TERRAIN_STEP = 16;
+const HORIZON_TERRAIN_SEGMENTS = 100;
+const HORIZON_TERRAIN_STEP = 24;
 const terrainChunks = new Map();
 let farTerrain = null;
+let horizonTerrain = null;
+let farTerrainBuildEpoch = 0;
+let lastFarBucketX = null;
+let lastFarBucketZ = null;
+const terrainChunkQueue = [];
+let terrainChunkBuildScheduled = false;
+let terrainBuildEpoch = 0;
 const creatures = [];
 const discoveries = new Set();
 const shared = {
-  sphere: new THREE.SphereGeometry(1, 16, 12),
-  smallSphere: new THREE.SphereGeometry(1, 9, 7),
+  sphere: new THREE.SphereGeometry(1, 32, 24),
+  smallSphere: new THREE.SphereGeometry(1, 16, 12),
   box: new THREE.BoxGeometry(1, 1, 1),
   cylinder: new THREE.CylinderGeometry(1, 1, 1, 12),
   ring: new THREE.TorusGeometry(1, .035, 6, 40),
   capsule: new THREE.CapsuleGeometry(.09, .35, 3, 6),
   grassBlade: new THREE.ConeGeometry(.055, 1, 5),
   treeTrunk: new THREE.CylinderGeometry(.13, .25, 1, 7),
-  treeCrown: new THREE.SphereGeometry(1, 12, 8)
+  treeCrown: new THREE.SphereGeometry(1, 24, 16)
 };
 const paintJobs = [
   { name: 'PIONEER STANDARD', color: 0xe7e6dc, accent: 0xeab779, description: 'Warm ceramic and a little frontier gold.' },
@@ -164,6 +245,7 @@ const paintJobs = [
 const player = { x: 0, y: 1.72, z: 5, yaw: 0, pitch: 0, ship: false, shipY: 1.15, speed: 10, zoom: 8, health: 100, shield: 100, oxygen: 100 };
 const inventory = { crystal: 0, alloy: 0, ice: 0 };
 const supplies = { oxygenCells: 1 };
+const researchedWorlds = new Set();
 const keys = new Set();
 const collected = new Set();
 const minedDeposits = new Set();
@@ -182,15 +264,25 @@ let fallbackPlaying = false;
 let preferFallback = false;
 let muted = false;
 let ambienceGain = null;
-let cameraMode = 0;
+let cameraMode = 1;
+let dockedStation = false;
+let shipInteriorMode = false;
+let station = null;
+let stationPosition = null;
+let xrBaseReferenceSpace = null;
+let xrReferenceOffsetKey = '';
+let xrTurnOffset = 0;
+const xrInput = { moveX: 0, moveY: 0, turnX: 0, turnY: 0 };
 let missionComplete = false;
 let engineLevel = 1;
 let activePaint = 0;
 let chartOpen = false;
 let inventoryOpen = false;
+let displayedTerrainZone = '';
 let touchPlaying = false;
 let touchLookPointer = null;
 let fallbackLookPointer = null;
+const atmosphericVelocity = new THREE.Vector3();
 
 const $ = (selector) => document.querySelector(selector);
 const ui = {
@@ -221,6 +313,7 @@ const ui = {
   altitudeLabel: $('#ship-hud .ship-altitude > span'),
   altitude: $('#ship-altitude'),
   altitudeFill: $('#altitude-fill'),
+  xrButton: $('#xr-button'),
   coordinates: $('#coordinates'),
   altitudeFoot: $('#altitude'),
   viewText: $('#view-button span:nth-child(2)'),
@@ -247,15 +340,23 @@ function hash2(x, z, seed = activePlanet.seed) {
   return value - Math.floor(value);
 }
 
+const perlinGradients = [
+  [1, 0], [.7071, .7071], [0, 1], [-.7071, .7071],
+  [-1, 0], [-.7071, -.7071], [0, -1], [.7071, -.7071]
+];
+
 function valueNoise(x, z, seed = activePlanet.seed) {
   const ix = Math.floor(x), iz = Math.floor(z);
   const fx = x - ix, fz = z - iz;
-  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz, seed), b = hash2(ix + 1, iz, seed);
-  const c = hash2(ix, iz + 1, seed), d = hash2(ix + 1, iz + 1, seed);
-  const top = THREE.MathUtils.lerp(a, b, sx);
-  const bottom = THREE.MathUtils.lerp(c, d, sx);
-  return THREE.MathUtils.lerp(top, bottom, sz) * 2 - 1;
+  const fade = (value) => value * value * value * (value * (value * 6 - 15) + 10);
+  const sx = fade(fx), sz = fade(fz);
+  const dot = (gx, gz, dx, dz) => {
+    const gradient = perlinGradients[Math.floor(hash2(gx, gz, seed) * perlinGradients.length)];
+    return gradient[0] * dx + gradient[1] * dz;
+  };
+  const top = THREE.MathUtils.lerp(dot(ix, iz, fx, fz), dot(ix + 1, iz, fx - 1, fz), sx);
+  const bottom = THREE.MathUtils.lerp(dot(ix, iz + 1, fx, fz - 1), dot(ix + 1, iz + 1, fx - 1, fz - 1), sx);
+  return THREE.MathUtils.clamp(THREE.MathUtils.lerp(top, bottom, sz) * 1.55, -1, 1);
 }
 
 function fractalNoise(x, z) {
@@ -267,6 +368,130 @@ function fractalNoise(x, z) {
     amplitude *= .48;
   }
   return total / normalizer;
+}
+
+function getTerrainRegionCell(cellX, cellZ) {
+  const key = `${cellX},${cellZ}`;
+  let region = surfaceRegionCache.get(key);
+  if (region) return region;
+  const size = 112;
+  const centerX = (cellX + .2 + hash2(cellX, cellZ, activePlanet.seed + 601) * .6) * size;
+  const centerZ = (cellZ + .2 + hash2(cellX, cellZ, activePlanet.seed + 907) * .6) * size;
+  const layout = terrainZoneLayouts[activePlanet.biome] || terrainZoneLayouts.earthlike;
+  const type = layout[Math.floor(hash2(cellX, cellZ, activePlanet.seed + 1249) * layout.length)];
+  region = {
+    id: key,
+    type,
+    material: terrainZoneMaterials[type],
+    centerX,
+    centerZ,
+    radius: 48 + hash2(cellX, cellZ, activePlanet.seed + 1613) * 18
+  };
+  surfaceRegionCache.set(key, region);
+  return region;
+}
+
+function getTerrainRegionAt(x, z) {
+  const size = 112;
+  const cellX = Math.floor(x / size), cellZ = Math.floor(z / size);
+  let nearest = null, second = null;
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oz = -1; oz <= 1; oz++) {
+      const region = getTerrainRegionCell(cellX + ox, cellZ + oz);
+      region.distance = Math.hypot(x - region.centerX, z - region.centerZ);
+      if (!nearest || region.distance < nearest.distance) {
+        second = nearest;
+        nearest = region;
+      } else if (!second || region.distance < second.distance) {
+        second = region;
+      }
+    }
+  }
+  const homeDistance = Math.hypot(x, z);
+  if (activePlanet.id === 'world_0_0_0' && homeDistance < 38) {
+    return {
+      type: 'plain',
+      material: 'soil',
+      centerX: 0,
+      centerZ: 0,
+      radius: 38,
+      secondary: nearest,
+      blend: THREE.MathUtils.smoothstep(homeDistance, 22, 38)
+    };
+  }
+  const landingDistance = Math.hypot(x, z + 8);
+  if (landingDistance < 36) {
+    return {
+      type: 'plain',
+      material: 'soil',
+      centerX: 0,
+      centerZ: -8,
+      radius: 36,
+      secondary: nearest,
+      blend: THREE.MathUtils.smoothstep(landingDistance, 18, 36)
+    };
+  }
+  const gap = second ? second.distance - nearest.distance : Infinity;
+  return {
+    ...nearest,
+    secondary: second,
+    blend: second ? .5 * (1 - THREE.MathUtils.smoothstep(gap, 0, 18)) : 0
+  };
+}
+
+function makeTerrainDetailMap(kind) {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const image = context.createImageData(size, size);
+  const patternFrequency = kind === 'sand' ? 11 : kind === 'ice' ? 19 : kind === 'stone' || kind === 'basalt' ? 15 : 9;
+  const seed = terrainMaterials.indexOf(kind) * 173 + 81;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const broad = valueNoise(x / 32, y / 32, seed) * .55;
+      const grain = valueNoise(x / 5, y / 5, seed + 29) * .28;
+      const line = Math.sin((x * (kind === 'sand' ? 1 : 3) + y * (kind === 'stone' ? 1 : 2)) * Math.PI * 2 * patternFrequency / size);
+      const detail = kind === 'ice' ? Math.pow(Math.max(0, 1 - Math.abs(line)), 10) : kind === 'sand' ? line * .2 : kind === 'basalt' || kind === 'stone' ? Math.pow(Math.max(0, line), 8) * .28 : line * .08;
+      const value = THREE.MathUtils.clamp(Math.round(206 + (broad + grain + detail) * 72), 115, 255);
+      const index = (y * size + x) * 4;
+      image.data[index] = value;
+      image.data[index + 1] = value;
+      image.data[index + 2] = value;
+      image.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function getTerrainMaterials() {
+  const key = activePlanet.biome;
+  if (terrainMaterialCache.has(key)) return terrainMaterialCache.get(key);
+  const materials = terrainMaterials.map((kind) => {
+    const canvas = makeTerrainDetailMap(kind);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const reliefMap = map.clone();
+    reliefMap.colorSpace = THREE.NoColorSpace;
+    reliefMap.wrapS = reliefMap.wrapT = THREE.RepeatWrapping;
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map,
+      roughnessMap: reliefMap,
+      bumpMap: reliefMap,
+      bumpScale: kind === 'ice' || kind === 'crystal' ? .12 : .28,
+      roughness: kind === 'ice' ? .34 : kind === 'crystal' ? .42 : kind === 'wetland' ? .74 : .92,
+      metalness: kind === 'crystal' ? .08 : 0,
+      vertexColors: true
+    });
+    material.userData.sharedTerrainMaterial = true;
+    return material;
+  });
+  terrainMaterialCache.set(key, materials);
+  return materials;
 }
 
 function getCaveProfile() {
@@ -283,20 +508,38 @@ function getCaveProfile() {
   return caveProfileCache;
 }
 
+function getRiverProfile() {
+  if (!activePlanet.hasWater || activePlanet.oceanWorld) return null;
+  if (riverProfileCache?.id === activePlanet.id) return riverProfileCache;
+  const random = seededRandom(Math.floor(activePlanet.seed * 1000) + 29117);
+  const start = { x: -55 + random() * 18, z: 8 + random() * 20 };
+  const end = { x: 2, z: -38 };
+  const points = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    points.push({
+      x: THREE.MathUtils.lerp(start.x, end.x, t) + Math.sin(t * Math.PI * 2) * 7,
+      z: THREE.MathUtils.lerp(start.z, end.z, t) + Math.sin(t * Math.PI * 3) * 4
+    });
+  }
+  riverProfileCache = { id: activePlanet.id, points, width: activePlanet.biome === 'marsh' ? 2.3 : 1.55 };
+  return riverProfileCache;
+}
+
 function terrainHeight(x, z) {
-  const broad = fractalNoise(x * .012, z * .012);
-  const detail = fractalNoise((x + 431) * .045, (z - 271) * .045);
-  const grain = fractalNoise((x - 37) * .13, (z + 59) * .13);
-  const ridge = 1 - Math.abs(fractalNoise((x - 91) * .017, (z + 117) * .017));
+  const broad = fractalNoise(x * .009, z * .009);
+  const detail = fractalNoise((x + 431) * .024, (z - 271) * .024);
+  const grain = fractalNoise((x - 37) * .055, (z + 59) * .055);
+  const ridge = 1 - Math.abs(fractalNoise((x - 91) * .012, (z + 117) * .012));
   const scale = activePlanet.reliefScale;
   let height;
   switch (activePlanet.biome) {
     case 'volcanic':
-      height = 17 + broad * 21 * scale + detail * 6 + Math.pow(ridge, 1.7) * 18 * scale + grain * 2;
+      height = 17 + broad * 21 * scale + detail * 4 + Math.pow(ridge, 1.35) * 12 * scale + grain;
       height -= Math.max(0, 1 - Math.hypot(x + 54, z - 31) / 18) * 8;
       break;
     case 'glacier':
-      height = 23 + broad * 23 * scale + detail * 5 + Math.pow(ridge, 1.4) * 14 * scale + grain;
+      height = 23 + broad * 22 * scale + detail * 3 + Math.pow(ridge, 1.25) * 10 * scale + grain * .5;
       break;
     case 'sponge': {
       const pores = 1 - Math.abs(fractalNoise(x * .032, z * .032));
@@ -314,42 +557,43 @@ function terrainHeight(x, z) {
       height = 13 + broad * 19 * scale + detail * 3 + Math.sin((x + z) * .025) * 2.8;
       break;
     case 'toxic':
-      height = 17 + broad * 17 * scale + detail * 5 + Math.pow(ridge, 1.8) * 13 * scale + grain * 2;
+      height = 17 + broad * 17 * scale + detail * 3.5 + Math.pow(ridge, 1.4) * 9 * scale + grain;
       height -= Math.max(0, 1 - Math.hypot(x + 24, z - 36) / 17) * 13;
       break;
     case 'radioactive':
-      height = 20 + broad * 19 * scale + detail * 5 + Math.pow(ridge, 2.2) * 24 * scale + grain * 2;
+      height = 20 + broad * 19 * scale + detail * 3.5 + Math.pow(ridge, 1.7) * 15 * scale + grain;
       break;
     case 'marsh':
       height = 13 + broad * 9 * scale + detail * 3 + Math.sin(x * .02 + broad) * 2 + Math.sin(z * .027) * 1.5;
       height -= Math.max(0, 1 - Math.hypot(x - 31, z - 8) / 22) * 10;
       break;
     case 'barren':
-      height = 14 + broad * 22 * scale + detail * 5 + Math.pow(ridge, 1.5) * 17 * scale + grain * 1.5;
+      height = 14 + broad * 22 * scale + detail * 3.5 + Math.pow(ridge, 1.35) * 12 * scale + grain;
       break;
     case 'exotic':
       height = 18 + broad * 16 * scale + detail * 4 + Math.sin(x * .047 + z * .024) * 4 + Math.cos(z * .035) * 3;
       break;
     default:
-      height = 20 + broad * 19 * scale + detail * 5 + (ridge - .42) * 13 * scale + grain * 1.5;
+      height = 20 + broad * 19 * scale + detail * 3.5 + (ridge - .42) * 8 * scale + grain;
   }
   const continental = valueNoise((x + 311) * .006, (z - 173) * .006, activePlanet.seed + 67);
   const highlands = Math.pow(1 - Math.abs(valueNoise((x - 57) * .013, (z + 227) * .013, activePlanet.seed + 91)), 2);
-  const foldedRidge = 1 - Math.abs(fractalNoise((x + 303) * .031, (z - 149) * .031));
-  height += Math.max(0, continental + .12) * 12 * scale;
-  height += Math.pow(Math.max(0, foldedRidge - .48), 2) * 58 * scale;
-  height += highlands * 7 * scale;
+  const foldedRidge = 1 - Math.abs(fractalNoise((x + 303) * .021, (z - 149) * .021));
+  const landformBlend = THREE.MathUtils.smoothstep(Math.hypot(x, z), 24, 72);
+  height += Math.max(0, continental + .12) * 9 * scale * landformBlend;
+  height += Math.pow(Math.max(0, foldedRidge - .5), 2.4) * 22 * scale * landformBlend;
+  height += highlands * 3.5 * scale * landformBlend;
   const craterX = (hash2(19, 53) - .5) * 112;
   const craterZ = (hash2(83, 11) - .5) * 112;
   const craterDistance = Math.hypot(x - craterX, z - craterZ);
-  const craterBowl = Math.max(0, 1 - craterDistance / 14);
-  const craterRim = Math.max(0, 1 - Math.abs(craterDistance - 15.5) / 3);
-  height += craterRim * 6 * scale - craterBowl * craterBowl * 12 * scale;
+  const craterBowl = 1 - THREE.MathUtils.smoothstep(craterDistance, 0, 20);
+  const craterRim = 1 - THREE.MathUtils.smoothstep(Math.abs(craterDistance - 17), 0, 7);
+  height += (craterRim * 4 * scale - craterBowl * craterBowl * 8 * scale) * landformBlend;
   const basin = Math.max(0, 1 - Math.hypot(x + 66, z - 58) / 34);
-  height -= basin * basin * 12;
+  height -= basin * basin * 12 * landformBlend;
   const cave = getCaveProfile();
   const caveProgress = z - cave.z;
-  if (caveProgress > 0 && caveProgress < cave.length) {
+  if (!activePlanet.oceanWorld && caveProgress > 0 && caveProgress < cave.length) {
     const opening = THREE.MathUtils.smoothstep(caveProgress, 0, 3)
       * (1 - THREE.MathUtils.smoothstep(caveProgress, cave.length - 3, cave.length));
     const across = Math.abs(x - cave.x);
@@ -361,10 +605,88 @@ function terrainHeight(x, z) {
     const shoreline = lakeDistance + fractalNoise((x + 167) * .045, (z - 83) * .045) * 4;
     height -= 20 * (1 - THREE.MathUtils.smoothstep(shoreline, 12, 30));
   }
+  const river = getRiverProfile();
+  if (river) {
+    let riverDistance = Infinity;
+    for (let i = 0; i < river.points.length - 1; i++) {
+      const a = river.points[i], b = river.points[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+      riverDistance = Math.min(riverDistance, Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)));
+    }
+    if (riverDistance < river.width * 2.8) {
+      const channel = 1 - THREE.MathUtils.smoothstep(riverDistance, river.width, river.width * 2.8);
+      height -= channel * 3.2;
+    }
+  }
   if (activePlanet.biome === 'marsh') {
     const wetland = Math.max(0, 1 - Math.hypot(x - 31, z - 8) / 25);
     height -= wetland * wetland * 5;
   }
+  const region = getTerrainRegionAt(x, z);
+  const featureDelta = (zone) => {
+    if (!zone) return 0;
+    const dx = x - zone.centerX, dz = z - zone.centerZ;
+    const distance = Math.hypot(dx, dz);
+    const local = fractalNoise((x - zone.centerX + 401) * .028, (z - zone.centerZ - 157) * .028);
+    switch (zone.type) {
+      case 'plain': {
+        const level = 18 + valueNoise(x * .008, z * .008, activePlanet.seed + 211) * 1.4;
+        return (level - height) * .84;
+      }
+      case 'hills':
+        return 3 + local * 4 + Math.sin(x * .022 + z * .014) * 1.4;
+      case 'mountains': {
+        const roundedRidge = 1 - Math.abs(fractalNoise((dx + 181) * .018, (dz - 97) * .018));
+        return Math.pow(roundedRidge, 1.35) * 19 + Math.max(0, local) * 5;
+      }
+      case 'volcano': {
+        const cone = 36 * (1 - THREE.MathUtils.smoothstep(distance, 8, 42));
+        const crater = 17 * (1 - THREE.MathUtils.smoothstep(distance, 2, 10));
+        return cone - crater;
+      }
+      case 'river': {
+        const channelX = zone.centerX + Math.sin(dz * .065) * 10;
+        const channelDistance = Math.abs(x - channelX);
+        return -7 * (1 - THREE.MathUtils.smoothstep(channelDistance, 2.5, 11));
+      }
+      case 'glacier':
+        return Math.max(0, local) * 10 + Math.abs(fractalNoise(x * .009, z * .009)) * 2;
+      case 'icepool':
+      case 'ocean':
+      case 'waterpool':
+      case 'lavapool': {
+        const radius = zone.radius * (zone.type === 'ocean' ? .74 : .43);
+        const basin = 1 - THREE.MathUtils.smoothstep(distance, radius * .62, radius);
+        const floor = zone.type === 'lavapool' ? 14 : 11;
+        return -Math.max(0, height - floor) * basin;
+      }
+      case 'cave': {
+        const channelX = zone.centerX + Math.sin(dz * .08) * 5;
+        const tunnel = 1 - THREE.MathUtils.smoothstep(Math.abs(x - channelX), 4, 10);
+        const along = 1 - THREE.MathUtils.smoothstep(Math.abs(dz), 22, 31);
+        return (8 - height) * tunnel * along;
+      }
+      case 'dunes':
+        return Math.sin((x + z) * .035 + local * 1.5) * 3.5;
+      case 'marsh':
+        return -Math.max(0, 1 - distance / (zone.radius * .65)) * 8;
+      case 'crystal':
+        return Math.pow(Math.max(0, 1 - Math.abs(local)), 3) * 17;
+      case 'crater': {
+        const bowl = 1 - THREE.MathUtils.smoothstep(distance, 8, 29);
+        const rim = 1 - THREE.MathUtils.smoothstep(Math.abs(distance - 31), 0, 7);
+        return rim * 11 - bowl * 16;
+      }
+      default:
+        return 0;
+    }
+  };
+  const primaryDelta = featureDelta(region);
+  height += region.blend && region.secondary
+    ? THREE.MathUtils.lerp(primaryDelta, featureDelta(region.secondary), region.blend)
+    : primaryDelta;
+  if (activePlanet.oceanWorld) height -= 32;
   const edits = terrainEdits.get(activePlanet.id);
   if (edits) {
     for (const edit of edits) {
@@ -376,22 +698,59 @@ function terrainHeight(x, z) {
       else if (edit.mode === 'FLATTEN') height = THREE.MathUtils.lerp(height, edit.level, influence);
     }
   }
+  if (!Number.isFinite(height)) throw new Error(`Invalid terrain sample at ${x}, ${z} on ${activePlanet.id}`);
   return THREE.MathUtils.clamp(height, -18, 135);
 }
 
-function surfaceColor(height, x, z, side = false) {
-  const patch = fractalNoise((x + 213) * .035, (z - 167) * .035) * .5 + .5;
-  let color = new THREE.Color(activePlanet.ground).lerp(new THREE.Color(activePlanet.hill), patch * .7);
-  const rockLine = activePlanet.biome === 'glacier' ? 39 : activePlanet.biome === 'volcanic' ? 32 : 35;
-  if (height > rockLine || side) color.lerp(new THREE.Color(activePlanet.rock), side ? .72 : .5);
-  if ((activePlanet.biome === 'glacier' && height > 34) || (activePlanet.biome === 'earthlike' && height > 61)) {
-    color.lerp(new THREE.Color(0xe4f0e9), THREE.MathUtils.smoothstep(height, 34, 72) * .72);
+function getTerrainPalette() {
+  const key = activePlanet.biome;
+  if (terrainPaletteCache.has(key)) return terrainPaletteCache.get(key);
+  const ground = new THREE.Color(activePlanet.ground);
+  const hill = new THREE.Color(activePlanet.hill);
+  const rock = new THREE.Color(activePlanet.rock);
+  const light = new THREE.Color(activePlanet.light);
+  const dark = new THREE.Color(activePlanet.dark);
+  const water = new THREE.Color(activePlanet.waterColor || activePlanet.dark);
+  const palette = {
+    plain: ground.clone().lerp(hill, .28),
+    hills: ground.clone().lerp(hill, .65),
+    mountains: rock.clone().lerp(hill, .12),
+    volcano: dark.clone().lerp(rock, .38),
+    lavapool: dark.clone().lerp(rock, .38),
+    river: ground.clone().lerp(water, .24),
+    glacier: ground.clone().lerp(light, .62),
+    icepool: ground.clone().lerp(light, .62),
+    ocean: ground.clone().lerp(water, .28),
+    waterpool: ground.clone().lerp(water, .48),
+    cave: rock.clone().lerp(dark, .5),
+    dunes: ground.clone().lerp(hill, .72),
+    marsh: ground.clone().lerp(water, .3),
+    crystal: ground.clone().lerp(light, .48),
+    crater: rock.clone().lerp(ground, .25)
+  };
+  terrainPaletteCache.set(key, palette);
+  return palette;
+}
+
+function zoneColor(type, height, x, z, target = surfaceColorA) {
+  const palette = getTerrainPalette();
+  target.copy(palette[type] || palette.plain);
+  if ((type === 'mountains' || type === 'glacier') && height > 34) {
+    target.lerp(snowSurfaceColor, THREE.MathUtils.smoothstep(height, 34, 72) * .58);
   }
-  if (activePlanet.biome === 'jelly' || activePlanet.biome === 'exotic' || activePlanet.biome === 'radioactive') color.lerp(new THREE.Color(activePlanet.light), .12 + patch * .22);
-  if (activePlanet.biome === 'marsh' && patch < .34) color.lerp(new THREE.Color(activePlanet.waterColor), .28);
-  if (activePlanet.biome === 'volcanic' && patch > .76) color.lerp(new THREE.Color(activePlanet.crystal), .3);
-  const grain = valueNoise(x * .2, z * .2, activePlanet.seed + 43);
-  return color.multiplyScalar(.92 + (grain + 1) * .06);
+  const fleck = valueNoise(x * .16, z * .16, activePlanet.seed + 43);
+  return target.multiplyScalar(.92 + (fleck + 1) * .08);
+}
+
+function surfaceColor(height, x, z, side = false, region = getTerrainRegionAt(x, z)) {
+  const rockLine = activePlanet.biome === 'glacier' ? 39 : activePlanet.biome === 'volcanic' ? 32 : 35;
+  const color = zoneColor(region.type, height, x, z, surfaceColorA);
+  if (region.blend && region.secondary) color.lerp(zoneColor(region.secondary.type, height, x, z, surfaceColorB), region.blend);
+  if (height > rockLine || side) color.lerp(getTerrainPalette().mountains, side ? .72 : .5);
+  if (activePlanet.biome === 'earthlike' && height > 61) color.lerp(snowSurfaceColor, THREE.MathUtils.smoothstep(height, 34, 72) * .56);
+  const grain = valueNoise(x * .39, z * .39, activePlanet.seed + 97) * .55
+    + valueNoise(x * .12, z * .12, activePlanet.seed + 43) * .45;
+  return color.multiplyScalar(.94 + (grain + 1) * .1);
 }
 
 function seededRandom(seed) {
@@ -444,6 +803,7 @@ function makeResource(x, z, index, parent, chunkX, chunkZ) {
 }
 
 function makeCaveArch(group, cx, cz) {
+  if (activePlanet.oceanWorld) return;
   const cave = getCaveProfile();
   if (cx !== Math.floor(cave.x / CHUNK_SIZE) || cz !== Math.floor((cave.z + cave.length * .5) / CHUNK_SIZE)) return;
   const segments = 22;
@@ -569,43 +929,69 @@ function makeLandmark(group, cx, cz, random) {
 }
 
 function makeFloatingIsland(group, cx, cz, random) {
-  if (activePlanet.biome === 'gas' || random() > .105) return;
+  if (activePlanet.biome === 'gas' || random() > .075) return;
   const x = 2 + random() * (CHUNK_SIZE - 4);
   const z = 2 + random() * (CHUNK_SIZE - 4);
   const wx = cx * CHUNK_SIZE + x;
   const wz = cz * CHUNK_SIZE + z;
-  if (Math.hypot(wx, wz + 8) < 15) return;
-  const size = 3.2 + random() * 4.8;
+  if (Math.hypot(wx, wz + 8) < 20) return;
+  const size = 3.2 + random() * 3.8;
   const altitude = terrainHeight(wx, wz) + 32 + random() * 34;
   const island = new THREE.Group();
   island.position.set(x, altitude, z);
-  const massGeometry = new THREE.IcosahedronGeometry(size, 1);
+  const massGeometry = new THREE.IcosahedronGeometry(size, 2);
   const points = massGeometry.attributes.position;
+  const colors = [];
+  const vertexColor = new THREE.Color();
+  const rockColor = new THREE.Color(activePlanet.rock);
+  const hillColor = new THREE.Color(activePlanet.hill);
+  const darkColor = new THREE.Color(activePlanet.dark);
   for (let i = 0; i < points.count; i++) {
-    const y = points.getY(i);
-    const roughness = .88 + hash2(i, Math.floor(size * 10), activePlanet.seed) * .25;
+    const px = points.getX(i), y = points.getY(i), pz = points.getZ(i);
+    const roughness = .9 + hash2(px * 7 + i, pz * 11 - y, activePlanet.seed) * .2;
     points.setX(i, points.getX(i) * roughness);
     points.setZ(i, points.getZ(i) * roughness);
     points.setY(i, y * (y > 0 ? .42 : 1.18) * roughness);
+    vertexColor.copy(rockColor);
+    if (y > .08) vertexColor.lerp(hillColor, THREE.MathUtils.smoothstep(y, .08, .68) * .76);
+    else vertexColor.lerp(darkColor, THREE.MathUtils.smoothstep(-y, .12, .9) * .35);
+    vertexColor.multiplyScalar(.84 + hash2(i * .7, y * 19 + pz, activePlanet.seed + 211) * .28);
+    colors.push(vertexColor.r, vertexColor.g, vertexColor.b);
   }
   points.needsUpdate = true;
+  massGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   massGeometry.computeVertexNormals();
-  const rock = new THREE.Mesh(massGeometry, new THREE.MeshStandardMaterial({ color: activePlanet.rock, roughness: .9, flatShading: true }));
+  const rock = new THREE.Mesh(massGeometry, new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: .9,
+    vertexColors: true
+  }));
   rock.castShadow = true;
   rock.receiveShadow = true;
   island.add(rock);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(size * .57, size * .82, .8, 7), new THREE.MeshStandardMaterial({
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(size * .68, 24, 14), new THREE.MeshStandardMaterial({
     color: activePlanet.ground,
     roughness: .96,
-    flatShading: true
   }));
-  crown.position.y = size * .23;
+  crown.scale.y = .17;
+  crown.position.y = size * .28;
   island.add(crown);
   for (let i = 0; i < 3; i++) {
-    const tuft = new THREE.Mesh(shared.treeCrown, new THREE.MeshStandardMaterial({ color: activePlanet.hill, roughness: .9, flatShading: true }));
+    const tuft = new THREE.Mesh(shared.treeCrown, new THREE.MeshStandardMaterial({ color: activePlanet.hill, roughness: .86 }));
     tuft.scale.set(.65 + random() * .5, .45 + random() * .45, .6 + random() * .5);
     tuft.position.set((random() - .5) * size * .8, size * .46, (random() - .5) * size * .8);
     island.add(tuft);
+  }
+  const spireMaterial = new THREE.MeshStandardMaterial({ color: activePlanet.rock, roughness: .94 });
+  const spireCount = 2 + Math.floor(random() * 3);
+  for (let i = 0; i < spireCount; i++) {
+    const length = size * (.38 + random() * .6);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(size * (.08 + random() * .08), length, 8), spireMaterial);
+    spire.position.set((random() - .5) * size * .8, -size * .72 - length * .35, (random() - .5) * size * .8);
+    spire.rotation.x = Math.PI + (random() - .5) * .3;
+    spire.rotation.z = (random() - .5) * .28;
+    spire.castShadow = true;
+    island.add(spire);
   }
   const fallLength = Math.max(12, altitude - terrainHeight(wx, wz) - size * .5);
   const fall = new THREE.Mesh(new THREE.CylinderGeometry(.08, .36, fallLength, 7), new THREE.MeshBasicMaterial({
@@ -625,36 +1011,57 @@ function makeFloatingIsland(group, cx, cz, random) {
 function buildVoxelChunk(cx, cz) {
   const group = new THREE.Group();
   group.position.set(cx * CHUNK_SIZE, 0, cz * CHUNK_SIZE);
-  const positions = [], colors = [], indices = [];
-  for (let x = 0; x <= CHUNK_SIZE; x++) {
-    for (let z = 0; z <= CHUNK_SIZE; z++) {
+  const positions = [], colors = [], uvs = [];
+  const materialIndices = terrainMaterials.map(() => []);
+  const stride = TERRAIN_SUBDIVISIONS + 1;
+  const sampleStep = CHUNK_SIZE / TERRAIN_SUBDIVISIONS;
+  for (let ix = 0; ix <= TERRAIN_SUBDIVISIONS; ix++) {
+    for (let iz = 0; iz <= TERRAIN_SUBDIVISIONS; iz++) {
+      const x = ix * sampleStep;
+      const z = iz * sampleStep;
       const worldX = cx * CHUNK_SIZE + x, worldZ = cz * CHUNK_SIZE + z;
       const height = terrainHeight(worldX, worldZ);
-      const color = surfaceColor(height, worldX, worldZ);
+      const region = getTerrainRegionAt(worldX, worldZ);
+      const color = surfaceColor(height, worldX, worldZ, false, region);
       positions.push(x, height, z);
       colors.push(color.r, color.g, color.b);
+      uvs.push(worldX / 24, worldZ / 24);
     }
   }
-  for (let x = 0; x < CHUNK_SIZE; x++) {
-    for (let z = 0; z < CHUNK_SIZE; z++) {
-      const a = x * (CHUNK_SIZE + 1) + z;
-      const b = (x + 1) * (CHUNK_SIZE + 1) + z;
+  for (let ix = 0; ix < TERRAIN_SUBDIVISIONS; ix++) {
+    for (let iz = 0; iz < TERRAIN_SUBDIVISIONS; iz++) {
+      const x = ix * sampleStep;
+      const z = iz * sampleStep;
+      const region = getTerrainRegionAt(cx * CHUNK_SIZE + x + sampleStep * .5, cz * CHUNK_SIZE + z + sampleStep * .5);
+      const materialIndex = Math.max(0, terrainMaterials.indexOf(region.material));
+      const indices = materialIndices[materialIndex];
+      const a = ix * stride + iz;
+      const b = (ix + 1) * stride + iz;
       const c = b + 1;
       const d = a + 1;
       indices.push(a, d, b, b, d, c);
     }
   }
+  const indices = [];
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  for (let materialIndex = 0; materialIndex < materialIndices.length; materialIndex++) {
+    const bucket = materialIndices[materialIndex];
+    if (!bucket.length) continue;
+    geometry.addGroup(indices.length, bucket.length, materialIndex);
+    indices.push(...bucket);
+  }
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const terrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 }));
+  const terrain = new THREE.Mesh(geometry, getTerrainMaterials());
   terrain.castShadow = true;
   terrain.receiveShadow = true;
   group.add(terrain);
   makeCaveArch(group, cx, cz);
   decorateChunk(group, cx, cz);
+  makeRegionalFeatures(group, cx, cz);
   const resourcesInChunk = [];
   const fixedSites = [
     { x: -9, z: -17, cx: -1, cz: -2 },
@@ -665,7 +1072,7 @@ function buildVoxelChunk(cx, cz) {
     if (site.cx === cx && site.cz === cz) resourcesInChunk.push([site.x, site.z]);
   }
   const cave = getCaveProfile();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; !activePlanet.oceanWorld && i < 3; i++) {
     const x = Math.round(cave.x + (i - 1) * 2.2);
     const z = Math.round(cave.z + cave.length * (.4 + i * .08));
     if (Math.floor(x / CHUNK_SIZE) === cx && Math.floor(z / CHUNK_SIZE) === cz) resourcesInChunk.push([x, z]);
@@ -691,8 +1098,81 @@ function buildVoxelChunk(cx, cz) {
   terrainChunks.set(`${cx},${cz}`, group);
 }
 
+function makeRiver() {
+  const river = getRiverProfile();
+  if (!river || activePlanet.oceanWorld) return;
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i < river.points.length; i++) {
+    const point = river.points[i];
+    const before = river.points[Math.max(0, i - 1)];
+    const after = river.points[Math.min(river.points.length - 1, i + 1)];
+    const direction = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
+    const sideX = -direction.y, sideZ = direction.x;
+    const y = terrainHeight(point.x, point.z) + .11;
+    positions.push(point.x + sideX * river.width, y, point.z + sideZ * river.width);
+    positions.push(point.x - sideX * river.width, y, point.z - sideZ * river.width);
+    if (i < river.points.length - 1) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshPhysicalMaterial({
+    color: activePlanet.waterColor || activePlanet.light,
+    emissive: activePlanet.biome === 'jelly' ? activePlanet.crystal : 0x000000,
+    emissiveIntensity: activePlanet.biome === 'jelly' ? .14 : 0,
+    transparent: true,
+    opacity: .88,
+    roughness: .14,
+    metalness: .035,
+    ior: 1.333,
+    clearcoat: 1,
+    clearcoatRoughness: .08,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  world.add(mesh);
+  animatedWater.push({
+    mesh,
+    phase: activePlanet.seed * .031,
+    flow: true,
+    baseHeights: positions.filter((_, index) => index % 3 === 1)
+  });
+}
+
 function makeWater() {
+  if (activePlanet.oceanWorld) {
+    waterSurfaceLevel = 18;
+    const geometry = new THREE.PlaneGeometry(240, 240, 48, 48);
+    const ocean = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
+      color: activePlanet.waterColor || 0x4e9e9c,
+      emissive: activePlanet.biome === 'jelly' ? activePlanet.crystal : 0x000000,
+      emissiveIntensity: activePlanet.biome === 'jelly' ? .16 : .02,
+      transparent: true,
+      opacity: .84,
+      roughness: .12,
+      metalness: .03,
+      ior: 1.333,
+      clearcoat: 1,
+      clearcoatRoughness: .06,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    }));
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.set(player.x, waterSurfaceLevel, player.z);
+    ocean.receiveShadow = true;
+    world.add(ocean);
+    animatedWater.push({ mesh: ocean, phase: activePlanet.seed * .017, surface: true, follow: true, baseScale: ocean.scale.clone() });
+    return;
+  }
   const level = terrainHeight(2, -38) + 3;
+  waterSurfaceLevel = level;
   const waterGeometry = new THREE.CircleGeometry(1, 72);
   const waterPositions = waterGeometry.attributes.position;
   for (let i = 1; i < waterPositions.count; i++) {
@@ -710,10 +1190,12 @@ function makeWater() {
       emissive: activePlanet.biome === 'jelly' ? activePlanet.crystal : 0x000000,
       emissiveIntensity: activePlanet.biome === 'jelly' ? .16 : 0,
       transparent: true,
-      opacity: .76,
-      roughness: .2,
-      metalness: .12,
-      clearcoat: .8,
+      opacity: .88,
+      roughness: .13,
+      metalness: .04,
+      ior: 1.333,
+      clearcoat: 1,
+      clearcoatRoughness: .08,
       side: THREE.DoubleSide,
       depthWrite: false
     })
@@ -739,11 +1221,14 @@ function makeWater() {
 
 function decorateChunk(group, cx, cz) {
   const random = seededRandom((cx + 197) * 83492791 ^ (cz + 613) * 297121507 ^ Math.floor(activePlanet.seed * 1000));
-  const grassDensity = {
+  const chunkDistance = Math.hypot((cx + .5) * CHUNK_SIZE - player.x, (cz + .5) * CHUNK_SIZE - player.z);
+  const detailScale = 1 - .68 * THREE.MathUtils.smoothstep(chunkDistance, 30, (VIEW_RADIUS + .5) * CHUNK_SIZE);
+  const grassDensityByBiome = {
     earthlike: 190, volcanic: 78, glacier: 105, sponge: 120, jelly: 112, gas: 0,
     desert: 48, toxic: 155, radioactive: 82, marsh: 205, barren: 12, exotic: 96
-  }[activePlanet.biome] || 100;
-  const grassCount = grassDensity ? grassDensity + Math.floor(random() * Math.max(8, grassDensity * .24)) : 0;
+  };
+  const grassDensity = grassDensityByBiome[activePlanet.biome] === undefined ? 100 : grassDensityByBiome[activePlanet.biome];
+  const grassCount = grassDensity ? Math.round((grassDensity + random() * Math.max(8, grassDensity * .24)) * detailScale) : 0;
   const grassMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: .92,
@@ -800,6 +1285,38 @@ function decorateChunk(group, cx, cz) {
   grass.instanceMatrix.needsUpdate = true;
   group.add(grass);
 
+  const stoneDensity = { earthlike: 28, volcanic: 48, glacier: 34, sponge: 42, jelly: 32, gas: 0, desert: 62, toxic: 36, radioactive: 52, marsh: 22, barren: 72, exotic: 38 }[activePlanet.biome];
+  const stoneCount = Math.round((stoneDensity === undefined ? 28 : stoneDensity) * detailScale);
+  if (stoneCount) {
+    const stoneMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .94, flatShading: true });
+    const stones = new THREE.InstancedMesh(shared.smallSphere, stoneMaterial, stoneCount);
+    for (let i = 0; i < stoneCount; i++) {
+      const x = 1 + random() * (CHUNK_SIZE - 2);
+      const z = 1 + random() * (CHUNK_SIZE - 2);
+      const wx = cx * CHUNK_SIZE + x, wz = cz * CHUNK_SIZE + z;
+      const cave = getCaveProfile();
+      const submerged = activePlanet.hasWater && Math.hypot(wx - 2, wz + 38) < 28;
+      if (submerged || Math.hypot(wx, wz - 5) < 8
+        || (Math.abs(wx - cave.x) < cave.radius + 3 && wz > cave.z && wz < cave.z + cave.length)
+        || Math.abs(terrainHeight(wx + 1, wz) - terrainHeight(wx - 1, wz)) > 5) {
+        matrix.makeScale(0, 0, 0);
+        stones.setMatrixAt(i, matrix);
+        continue;
+      }
+      const size = .07 + random() * .24;
+      position.set(x, terrainHeight(wx, wz) + size * .4, z);
+      quaternion.setFromEuler(new THREE.Euler(random() * .5, random() * Math.PI * 2, random() * .5));
+      scale.set(size * (1 + random()), size * (.45 + random() * .6), size * (1 + random()));
+      matrix.compose(position, quaternion, scale);
+      stones.setMatrixAt(i, matrix);
+      bladeColor.setHex([activePlanet.rock, activePlanet.hill, activePlanet.ground][Math.floor(random() * 3)])
+        .multiplyScalar(.78 + random() * .38);
+      stones.setColorAt(i, bladeColor);
+    }
+    stones.instanceMatrix.needsUpdate = true;
+    group.add(stones);
+  }
+
   if (activePlanet.biome === 'volcanic' && random() > .58) {
     const lava = new THREE.Mesh(
       new THREE.CircleGeometry(1, 16),
@@ -817,7 +1334,7 @@ function decorateChunk(group, cx, cz) {
     glacier: [1, 3], marsh: [3, 6], toxic: [2, 5], radioactive: [1, 3],
     exotic: [1, 3]
   }[activePlanet.biome] || [1, 4];
-  const count = treeRange[0] + Math.floor(random() * (treeRange[1] - treeRange[0] + 1));
+  const count = Math.round((treeRange[0] + Math.floor(random() * (treeRange[1] - treeRange[0] + 1))) * detailScale);
   const trunkMat = new THREE.MeshStandardMaterial({
     color: activePlanet.biome === 'volcanic' ? 0x735145 : activePlanet.biome === 'glacier' ? 0x718c9a : activePlanet.biome === 'jelly' ? 0x54477e : activePlanet.biome === 'desert' ? 0x796044 : activePlanet.biome === 'toxic' || activePlanet.biome === 'marsh' ? 0x4f5c46 : activePlanet.biome === 'radioactive' ? 0x525a43 : activePlanet.biome === 'barren' ? 0x65605b : 0x594a3e,
     roughness: .95
@@ -882,7 +1399,7 @@ function decorateChunk(group, cx, cz) {
     plant.scale.setScalar(.78 + random() * .66);
     plant.userData.windPhase = random() * Math.PI * 2;
     windPlants.push(plant);
-    if (activePlanet.biome !== 'earthlike') {
+    if (['jelly', 'radioactive', 'exotic'].includes(activePlanet.biome)) {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(.35 + random() * .35), new THREE.MeshStandardMaterial({
         color: activePlanet.crystal,
         emissive: activePlanet.crystal,
@@ -895,12 +1412,169 @@ function decorateChunk(group, cx, cz) {
     }
     group.add(plant);
   }
-  if (random() > .83) makeLandmark(group, cx, cz, random);
+  if (detailScale > .38 && random() > .83) makeLandmark(group, cx, cz, random);
   makeFloatingIsland(group, cx, cz, random);
 }
 
+function makeRegionalWater(group, region, cx, cz, type) {
+  const radius = region.radius * (type === 'ocean' ? .74 : .43);
+  const geometry = new THREE.CircleGeometry(radius, 40);
+  const positions = geometry.attributes.position;
+  for (let i = 1; i < positions.count; i++) {
+    const angle = Math.atan2(positions.getY(i), positions.getX(i));
+    const edge = .86 + hash2(Math.cos(angle) * 67, Math.sin(angle) * 67, activePlanet.seed + region.centerX + region.centerZ) * .14;
+    positions.setXY(i, positions.getX(i) * edge, positions.getY(i) * edge);
+  }
+  positions.needsUpdate = true;
+  geometry.computeVertexNormals();
+  const isLava = type === 'lavapool';
+  const isIce = type === 'icepool';
+  const material = isLava
+    ? new THREE.MeshStandardMaterial({
+      color: activePlanet.crystal,
+      emissive: activePlanet.crystal,
+      emissiveIntensity: 1.6,
+      roughness: .32,
+      side: THREE.DoubleSide
+    })
+    : new THREE.MeshPhysicalMaterial({
+      color: isIce ? activePlanet.light : activePlanet.waterColor || 0x4e9e9c,
+      emissive: isIce ? activePlanet.light : activePlanet.biome === 'jelly' ? activePlanet.crystal : 0x000000,
+      emissiveIntensity: isIce ? .12 : activePlanet.biome === 'jelly' ? .18 : .02,
+      transparent: !isIce,
+      opacity: isIce ? .94 : .88,
+      roughness: isIce ? .16 : .12,
+      metalness: isIce ? .04 : .12,
+      ior: 1.333,
+      clearcoat: .85,
+      clearcoatRoughness: .08,
+      side: THREE.DoubleSide,
+      depthWrite: isIce
+    });
+  const surface = new THREE.Mesh(geometry, material);
+  surface.rotation.x = -Math.PI / 2;
+  surface.scale.y = .82;
+  surface.position.set(region.centerX - cx * CHUNK_SIZE, isLava ? 14.2 : isIce ? 11.6 : 11.2, region.centerZ - cz * CHUNK_SIZE);
+  surface.receiveShadow = true;
+  group.add(surface);
+  if (isLava || isIce) {
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * .88, isLava ? .7 : .38, 6, 48),
+      new THREE.MeshStandardMaterial({
+        color: isLava ? activePlanet.rock : 0xd7f0f3,
+        roughness: isLava ? .95 : .35,
+        emissive: isLava ? activePlanet.crystal : 0x000000,
+        emissiveIntensity: isLava ? .12 : 0
+      })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.copy(surface.position);
+    rim.position.y += .08;
+    group.add(rim);
+  }
+}
+
+function makeRegionalRiver(group, region, cx, cz) {
+  const positions = [];
+  const indices = [];
+  const width = 1.5 + hash2(region.centerX, region.centerZ, activePlanet.seed + 2519) * .8;
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const z = region.centerZ - 43 + t * 86;
+    const x = region.centerX + Math.sin((z - region.centerZ) * .065) * 10;
+    const directionX = Math.cos((z - region.centerZ) * .065) * .65;
+    const sideLength = Math.hypot(directionX, 1) || 1;
+    const sideX = 1 / sideLength;
+    const sideZ = -directionX / sideLength;
+    const y = terrainHeight(x, z) + .1;
+    positions.push(x + sideX * width - cx * CHUNK_SIZE, y, z + sideZ * width - cz * CHUNK_SIZE);
+    positions.push(x - sideX * width - cx * CHUNK_SIZE, y, z - sideZ * width - cz * CHUNK_SIZE);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  group.add(new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
+    color: activePlanet.waterColor || 0x4e9e9c,
+    emissive: activePlanet.biome === 'jelly' ? activePlanet.crystal : 0x000000,
+    emissiveIntensity: activePlanet.biome === 'jelly' ? .12 : .01,
+    transparent: true,
+    opacity: .88,
+    roughness: .13,
+    metalness: .1,
+    ior: 1.333,
+    clearcoat: 1,
+    clearcoatRoughness: .08,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  })));
+}
+
+function makeRegionalCave(group, region, cx, cz) {
+  const entranceZ = region.centerZ + 24;
+  const entranceY = terrainHeight(region.centerX, entranceZ) + 1.2;
+  const opening = new THREE.Mesh(new THREE.CircleGeometry(5.2, 24), new THREE.MeshBasicMaterial({
+    color: 0x10131a,
+    side: THREE.DoubleSide
+  }));
+  opening.position.set(region.centerX - cx * CHUNK_SIZE, entranceY, entranceZ - cz * CHUNK_SIZE);
+  group.add(opening);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(5.1, .95, 8, 24, Math.PI), new THREE.MeshStandardMaterial({
+    color: activePlanet.rock,
+    roughness: .98,
+    flatShading: true
+  }));
+  arch.position.copy(opening.position);
+  arch.position.y += 1.4;
+  arch.castShadow = true;
+  group.add(arch);
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(.65, 0), new THREE.MeshStandardMaterial({
+    color: activePlanet.crystal,
+    emissive: activePlanet.crystal,
+    emissiveIntensity: .72,
+    roughness: .25
+  }));
+  crystal.position.set(region.centerX + 3 - cx * CHUNK_SIZE, entranceY - 1.5, entranceZ - 2 - cz * CHUNK_SIZE);
+  group.add(crystal);
+}
+
+function makeRegionalFeatures(group, cx, cz) {
+  const size = 112;
+  const minCellX = Math.floor((cx * CHUNK_SIZE - size) / size);
+  const maxCellX = Math.floor(((cx + 1) * CHUNK_SIZE + size) / size);
+  const minCellZ = Math.floor((cz * CHUNK_SIZE - size) / size);
+  const maxCellZ = Math.floor(((cz + 1) * CHUNK_SIZE + size) / size);
+  for (let cellX = minCellX; cellX <= maxCellX; cellX++) {
+    for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ++) {
+      const region = getTerrainRegionCell(cellX, cellZ);
+      if (Math.floor(region.centerX / CHUNK_SIZE) !== cx || Math.floor(region.centerZ / CHUNK_SIZE) !== cz) continue;
+      if (getTerrainRegionAt(region.centerX, region.centerZ).id !== region.id) continue;
+      if (region.type === 'river') makeRegionalRiver(group, region, cx, cz);
+      else if (['ocean', 'waterpool', 'icepool', 'lavapool'].includes(region.type)) makeRegionalWater(group, region, cx, cz, region.type);
+      else if (region.type === 'cave') makeRegionalCave(group, region, cx, cz);
+    }
+  }
+}
+
 function makeCreature(x, z, kind, seed, parent, chunkX, chunkZ) {
-  const species = ['Mossback', 'Lantern fox', 'Cloud ray'][kind];
+  const species = ({
+    earthlike: ['Mossback', 'Lantern fox', 'Cloud ray'],
+    volcanic: ['Ember grazer', 'Ash skitter', 'Cinder ray'],
+    glacier: ['Snowback', 'Ice fox', 'Aurora ray'],
+    sponge: ['Porous grazer', 'Spore crawler', 'Puff ray'],
+    jelly: ['Lumen drifter', 'Ribbon grazer', 'Glow ray'],
+    gas: ['Cloud grazer', 'Stratus skipper', 'Mist ray'],
+    desert: ['Dune grazer', 'Glass fox', 'Sun ray'],
+    toxic: ['Sporeback', 'Mire crawler', 'Muck ray'],
+    radioactive: ['Ion grazer', 'Rad skitter', 'Halo ray'],
+    marsh: ['Bogback', 'Reed fox', 'Marsh ray'],
+    barren: ['Stoneback', 'Dust skitter', 'Pale ray'],
+    exotic: ['Prism grazer', 'Mirror fox', 'Spectrum ray']
+  }[activePlanet.biome] || ['Mossback', 'Lantern fox', 'Cloud ray'])[kind];
   const colors = activePlanet.biome === 'volcanic'
     ? [0xe29b68, 0x9e7898, 0xf0c27b]
     : activePlanet.biome === 'glacier'
@@ -909,13 +1583,36 @@ function makeCreature(x, z, kind, seed, parent, chunkX, chunkZ) {
         ? [0xd38bd5, 0x91c3ef, 0xf2a4d5]
         : activePlanet.biome === 'sponge'
           ? [0xc6a276, 0xb48ba8, 0x9eaa83]
-            : activePlanet.biome === 'gas'
-              ? [0xd6d2c8, 0x99b7c8, 0xe4c898]
-              : activePlanet.biome === 'desert'
-                ? [0xd69b65, 0xb87f63, 0xe8c17d]
-                : [0x83a878, 0xd59a70, 0x91c3c0];
-  const bodyMat = new THREE.MeshStandardMaterial({ color: colors[kind], roughness: .8, flatShading: true });
-  const accentMat = new THREE.MeshStandardMaterial({ color: activePlanet.crystal, emissive: activePlanet.crystal, emissiveIntensity: .28, roughness: .5 });
+          : activePlanet.biome === 'gas'
+            ? [0xd6d2c8, 0x99b7c8, 0xe4c898]
+            : activePlanet.biome === 'desert'
+              ? [0xd69b65, 0xb87f63, 0xe8c17d]
+              : activePlanet.biome === 'toxic'
+                ? [0xc4d074, 0x91b279, 0xd4c68b]
+                : activePlanet.biome === 'radioactive'
+                  ? [0xb4d878, 0x8dbb9c, 0xd5e9a1]
+                  : activePlanet.biome === 'marsh'
+                    ? [0x7fa883, 0xb5aa78, 0x85b8aa]
+                    : activePlanet.biome === 'barren'
+                      ? [0xa7a29a, 0x8e9ba8, 0xc3b7a3]
+                      : activePlanet.biome === 'exotic'
+                        ? [0xd38bd5, 0x91c3ef, 0xf2a4d5]
+                        : [0x83a878, 0xd59a70, 0x91c3c0];
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: colors[kind],
+    roughness: .62,
+    clearcoat: .22,
+    clearcoatRoughness: .4,
+    sheen: .22,
+    sheenColor: activePlanet.light
+  });
+  const accentMat = new THREE.MeshPhysicalMaterial({
+    color: activePlanet.crystal,
+    emissive: activePlanet.crystal,
+    emissiveIntensity: .2,
+    roughness: .42,
+    clearcoat: .28
+  });
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x142127, roughness: .25 });
   const eyeGlow = new THREE.MeshBasicMaterial({ color: 0xc6ffeb });
   const creature = new THREE.Group();
@@ -923,10 +1620,23 @@ function makeCreature(x, z, kind, seed, parent, chunkX, chunkZ) {
   body.scale.set(kind === 2 ? .72 : .6, kind === 2 ? .3 : .43, .78);
   body.position.y = .77;
   creature.add(body);
+  const undersideMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(colors[kind]).multiplyScalar(.62),
+    roughness: .78
+  });
+  const underside = new THREE.Mesh(shared.sphere, undersideMat);
+  underside.scale.set(kind === 2 ? .48 : .4, kind === 2 ? .105 : .18, .49);
+  underside.position.set(0, kind === 2 ? .61 : .56, .06);
+  creature.add(underside);
   const head = new THREE.Mesh(shared.sphere, bodyMat);
   head.scale.set(kind === 1 ? .35 : .32, .32, .31);
   head.position.set(.36, 1.03, -.34);
   creature.add(head);
+  for (let i = 0; i < 4; i++) {
+    const ridge = new THREE.Mesh(new THREE.ConeGeometry(.085 + (i % 2) * .025, .24 + seed * .08, 7), accentMat);
+    ridge.position.set(0, 1.12, -.18 + i * .19);
+    creature.add(ridge);
+  }
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(shared.smallSphere, eyeMat);
     eye.scale.set(.09, .12, .07);
@@ -997,6 +1707,7 @@ function disposeTree(root) {
     if (object.material) {
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials) {
+        if (material.userData.sharedTerrainMaterial) continue;
         material.map?.dispose();
         material.dispose();
       }
@@ -1006,18 +1717,39 @@ function disposeTree(root) {
 
 let loadedCenterX = null;
 let loadedCenterZ = null;
+function queueTerrainChunkBuild(cx, cz) {
+  const key = `${cx},${cz}`;
+  if (terrainChunks.has(key) || terrainChunkQueue.some(chunk => chunk.key === key)) return;
+  terrainChunkQueue.push({ cx, cz, key, epoch: terrainBuildEpoch });
+}
+
+function scheduleTerrainChunkBuilds() {
+  if (terrainChunkBuildScheduled || !terrainChunkQueue.length) return;
+  terrainChunkBuildScheduled = true;
+  requestAnimationFrame(processTerrainChunkQueue);
+}
+
+function processTerrainChunkQueue() {
+  const task = terrainChunkQueue.shift();
+  if (task && task.epoch === terrainBuildEpoch && !terrainChunks.has(task.key)
+    && loadedCenterX !== null && Math.abs(task.cx - loadedCenterX) <= VIEW_RADIUS
+    && Math.abs(task.cz - loadedCenterZ) <= VIEW_RADIUS) {
+    buildVoxelChunk(task.cx, task.cz);
+  }
+  if (terrainChunkQueue.length) {
+    requestAnimationFrame(processTerrainChunkQueue);
+  } else {
+    terrainChunkBuildScheduled = false;
+  }
+}
+
 function updateTerrainChunks(force = false) {
+  updateTerrainRegionReadout();
   const centerX = Math.floor(player.x / CHUNK_SIZE);
   const centerZ = Math.floor(player.z / CHUNK_SIZE);
   if (!force && centerX === loadedCenterX && centerZ === loadedCenterZ) return;
   loadedCenterX = centerX;
   loadedCenterZ = centerZ;
-  for (let cx = centerX - VIEW_RADIUS; cx <= centerX + VIEW_RADIUS; cx++) {
-    for (let cz = centerZ - VIEW_RADIUS; cz <= centerZ + VIEW_RADIUS; cz++) {
-      const key = `${cx},${cz}`;
-      if (!terrainChunks.has(key)) buildVoxelChunk(cx, cz);
-    }
-  }
   for (const [key, chunk] of [...terrainChunks]) {
     const [cx, cz] = key.split(',').map(Number);
     if (Math.abs(cx - centerX) <= VIEW_RADIUS && Math.abs(cz - centerZ) <= VIEW_RADIUS) continue;
@@ -1029,50 +1761,106 @@ function updateTerrainChunks(force = false) {
       if (creatures[i].userData.chunkKey === key) creatures.splice(i, 1);
     }
   }
-  updateFarTerrain(centerX * CHUNK_SIZE + CHUNK_SIZE / 2, centerZ * CHUNK_SIZE + CHUNK_SIZE / 2);
+  terrainChunkQueue.length = 0;
+  for (let cx = centerX - VIEW_RADIUS; cx <= centerX + VIEW_RADIUS; cx++) {
+    for (let cz = centerZ - VIEW_RADIUS; cz <= centerZ + VIEW_RADIUS; cz++) queueTerrainChunkBuild(cx, cz);
+  }
+  terrainChunkQueue.sort((a, b) => {
+    const distanceA = (a.cx - centerX) ** 2 + (a.cz - centerZ) ** 2;
+    const distanceB = (b.cx - centerX) ** 2 + (b.cz - centerZ) ** 2;
+    return distanceA - distanceB;
+  });
+  scheduleTerrainChunkBuilds();
+  const farBucketX = Math.floor(centerX / 6), farBucketZ = Math.floor(centerZ / 6);
+  if (force || farBucketX !== lastFarBucketX || farBucketZ !== lastFarBucketZ) {
+    lastFarBucketX = farBucketX;
+    lastFarBucketZ = farBucketZ;
+    updateFarTerrain(centerX * CHUNK_SIZE + CHUNK_SIZE / 2, centerZ * CHUNK_SIZE + CHUNK_SIZE / 2);
+  }
 }
 
 function updateFarTerrain(centerX, centerZ) {
-  if (farTerrain) {
-    world.remove(farTerrain);
-    farTerrain.geometry.dispose();
-  }
-  const segments = 60;
-  const step = 8;
-  const extent = segments * step / 2;
-  const hole = VIEW_RADIUS * CHUNK_SIZE + CHUNK_SIZE / 2;
-  const positions = [], colors = [], indices = [];
-  for (let x = 0; x <= segments; x++) {
-    for (let z = 0; z <= segments; z++) {
-      const localX = -extent + x * step;
-      const localZ = -extent + z * step;
-      const height = terrainHeight(centerX + localX, centerZ + localZ);
-      const color = surfaceColor(height, centerX + localX, centerZ + localZ);
-      positions.push(localX, height, localZ);
-      colors.push(color.r, color.g, color.b);
+  const epoch = ++farTerrainBuildEpoch;
+  const detailHole = VIEW_RADIUS * CHUNK_SIZE + CHUNK_SIZE / 2;
+  const buildLevel = (segments, step, hole, targetName, complete) => {
+    const extent = segments * step / 2;
+    const side = segments + 1;
+    const positions = new Float32Array(side * side * 3);
+    const colors = new Float32Array(side * side * 3);
+    const uvs = new Float32Array(side * side * 2);
+    let row = 0;
+    const buildRows = () => {
+      if (epoch !== farTerrainBuildEpoch) return;
+      const endRow = Math.min(segments + 1, row + 1);
+      for (; row < endRow; row++) {
+        for (let z = 0; z <= segments; z++) {
+          const localX = -extent + row * step;
+          const localZ = -extent + z * step;
+          const worldX = centerX + localX, worldZ = centerZ + localZ;
+          const height = terrainHeight(worldX, worldZ);
+          const color = surfaceColor(height, worldX, worldZ);
+          const vertex = (row * side + z) * 3;
+          positions[vertex] = localX;
+          positions[vertex + 1] = height;
+          positions[vertex + 2] = localZ;
+          colors[vertex] = color.r;
+          colors[vertex + 1] = color.g;
+          colors[vertex + 2] = color.b;
+          const uv = (row * side + z) * 2;
+          uvs[uv] = worldX / 24;
+          uvs[uv + 1] = worldZ / 24;
+        }
+      }
+      if (row <= segments) {
+        requestAnimationFrame(buildRows);
+        return;
+      }
+      const indices = [];
+      for (let x = 0; x < segments; x++) {
+        for (let z = 0; z < segments; z++) {
+          const localX = -extent + (x + .5) * step;
+          const localZ = -extent + (z + .5) * step;
+          if (Math.abs(localX) < hole && Math.abs(localZ) < hole) continue;
+          const a = x * side + z;
+          const b = (x + 1) * side + z;
+          const c = b + 1;
+          const d = a + 1;
+          indices.push(a, d, b, b, d, c);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, getTerrainMaterials()[0]);
+      mesh.name = targetName;
+      mesh.receiveShadow = true;
+      mesh.position.set(centerX, 0, centerZ);
+      const previous = targetName === 'mid-terrain' ? farTerrain : horizonTerrain;
+      if (previous) {
+        world.remove(previous);
+        previous.geometry.dispose();
+      }
+      if (targetName === 'mid-terrain') farTerrain = mesh;
+      else horizonTerrain = mesh;
+      world.add(mesh);
+      complete?.();
+    };
+    requestAnimationFrame(buildRows);
+  };
+  buildLevel(
+    MID_TERRAIN_SEGMENTS,
+    MID_TERRAIN_STEP,
+    detailHole,
+    'mid-terrain',
+    () => {
+      if (epoch === farTerrainBuildEpoch) {
+        buildLevel(HORIZON_TERRAIN_SEGMENTS, HORIZON_TERRAIN_STEP, MID_TERRAIN_SEGMENTS * MID_TERRAIN_STEP / 2, 'horizon-terrain');
+      }
     }
-  }
-  for (let x = 0; x < segments; x++) {
-    for (let z = 0; z < segments; z++) {
-      const localX = -extent + (x + .5) * step;
-      const localZ = -extent + (z + .5) * step;
-      if (Math.abs(localX) < hole && Math.abs(localZ) < hole) continue;
-      const a = x * (segments + 1) + z;
-      const b = (x + 1) * (segments + 1) + z;
-      const c = b + 1;
-      const d = a + 1;
-      indices.push(a, d, b, b, d, c);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  farTerrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }));
-  farTerrain.receiveShadow = true;
-  farTerrain.position.set(centerX, 0, centerZ);
-  world.add(farTerrain);
+  );
 }
 
 function refreshTerrainArea(x, z, radius) {
@@ -1099,17 +1887,20 @@ function refreshTerrainArea(x, z, radius) {
     const [cx, cz] = key.split(',').map(Number);
     const centerX = Math.floor(player.x / CHUNK_SIZE);
     const centerZ = Math.floor(player.z / CHUNK_SIZE);
-    if (Math.abs(cx - centerX) <= VIEW_RADIUS && Math.abs(cz - centerZ) <= VIEW_RADIUS) buildVoxelChunk(cx, cz);
+    if (Math.abs(cx - centerX) <= VIEW_RADIUS && Math.abs(cz - centerZ) <= VIEW_RADIUS) queueTerrainChunkBuild(cx, cz);
   }
-  const centerX = Math.floor(player.x / CHUNK_SIZE) * CHUNK_SIZE + CHUNK_SIZE / 2;
-  const centerZ = Math.floor(player.z / CHUNK_SIZE) * CHUNK_SIZE + CHUNK_SIZE / 2;
-  updateFarTerrain(centerX, centerZ);
+  scheduleTerrainChunkBuilds();
 }
 
 function cycleTerrainTool() {
   const tools = ['MINE', 'CREATE', 'FLATTEN', 'RESTORE'];
   terrainTool = tools[(tools.indexOf(terrainTool) + 1) % tools.length];
   showToast(`TERRAIN TOOL · ${terrainTool} · G TO APPLY`);
+}
+
+function resizeTerrainTool(amount) {
+  terrainRadius = THREE.MathUtils.clamp(terrainRadius + amount, 2, 10);
+  showToast(`SCULPT RADIUS · ${terrainRadius.toFixed(1)} M`);
 }
 
 function applyTerrainTool() {
@@ -1120,7 +1911,7 @@ function applyTerrainTool() {
   const distance = 4.8;
   const x = player.x - Math.sin(player.yaw) * distance;
   const z = player.z - Math.cos(player.yaw) * distance;
-  const radius = terrainTool === 'FLATTEN' || terrainTool === 'RESTORE' ? 6 : 4.5;
+  const radius = terrainRadius * (terrainTool === 'FLATTEN' || terrainTool === 'RESTORE' ? 1.3 : 1);
   let edits = terrainEdits.get(activePlanet.id);
   if (!edits) {
     edits = [];
@@ -1160,97 +1951,28 @@ function applyTerrainTool() {
 }
 
 function makeShip() {
-  const finish = paintJobs[activePaint];
-  const bodyMat = new THREE.MeshStandardMaterial({ color: finish.color, metalness: .55, roughness: .3 });
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: 0x536874,
-    metalness: .35,
-    roughness: .36,
-    emissive: 0x1b2a34,
-    emissiveIntensity: .35
-  });
-  const accentMat = new THREE.MeshStandardMaterial({ color: finish.accent, metalness: .32, roughness: .38, emissive: finish.accent, emissiveIntensity: .08 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ad9d0, emissive: 0x287a73, emissiveIntensity: .45, metalness: .45, roughness: .12 });
-  ship = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.CapsuleGeometry(.74, 3.15, 5, 10), bodyMat);
-  hull.rotation.x = Math.PI / 2;
-  hull.scale.set(.85, .82, 1);
-  hull.castShadow = true;
-  ship.add(hull);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(.68, 1.7, 10), bodyMat);
-  nose.rotation.x = -Math.PI / 2;
-  nose.position.z = -2.22;
-  nose.castShadow = true;
-  ship.add(nose);
-  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.55, 16, 12, 0, Math.PI * 2, 0, Math.PI * .52), glassMat);
-  cockpit.position.set(0, .39, -.54);
-  cockpit.rotation.x = -.35;
-  cockpit.scale.set(.83, .72, 1);
-  ship.add(cockpit);
-  for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.2, .12, 1.03), darkMat);
-    wing.position.set(side * 1.15, -.17, .47);
-    wing.rotation.y = side * -.13;
-    wing.castShadow = true;
-    ship.add(wing);
-    const wingMark = new THREE.Mesh(shared.box, accentMat);
-    wingMark.position.set(side * 1.13, -.09, .12);
-    wingMark.scale.set(.74, .035, .12);
-    ship.add(wingMark);
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(.2, .29, .72, 12), darkMat);
-    engine.rotation.x = Math.PI / 2;
-    engine.position.set(side * .48, -.12, 2);
-    ship.add(engine);
-    const engineLip = new THREE.Mesh(new THREE.TorusGeometry(.23, .055, 8, 16), accentMat);
-    engineLip.position.set(side * .48, -.12, 2.37);
-    ship.add(engineLip);
-    const glow = new THREE.PointLight(0x9cefe3, 1.2, 5);
-    glow.position.set(side * .48, -.12, 2.37);
-    ship.add(glow);
-  }
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.05, .025, 2.8), accentMat);
-  stripe.position.y = .65;
-  ship.add(stripe);
-  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(.15, .55, 6), darkMat);
-  dorsal.position.set(0, .96, .7);
-  dorsal.rotation.x = -.3;
-  ship.add(dorsal);
-  for (const side of [-1, 1]) {
-    const gear = new THREE.Mesh(shared.capsule, darkMat);
-    gear.position.set(side * 1.25, -.53, .78);
-    gear.scale.set(.7, 1.1, .7);
-    gear.rotation.z = side * -.55;
-    ship.add(gear);
-    const nav = new THREE.Mesh(shared.sphere, new THREE.MeshBasicMaterial({ color: side < 0 ? 0xff756d : 0x86f0cd }));
-    nav.scale.setScalar(.095);
-    nav.position.set(side * 2.1, -.1, .7);
-    ship.add(nav);
-  }
-  ship.userData.bodyMat = bodyMat;
-  ship.userData.accentMat = accentMat;
-  ship.scale.setScalar(.82);
-  ship.position.set(0, terrainHeight(0, -8) + 1.32, -8);
-  ship.rotation.y = 0;
+  const built = createShip(THREE, shared, paintJobs[activePaint]);
+  ship = built.ship;
+  shipLight = built.shipLight;
+  ship.position.set(0, terrainHeight(0, -8) + 4.05, -8);
+  ship.rotation.set(0, 0, 0);
   world.add(ship);
-  shipLight = new THREE.PointLight(0x9cf2df, 0, 8);
-  shipLight.position.set(0, -.75, 0);
-  ship.add(shipLight);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, .22, 48), new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: .82, metalness: .18 }));
-  pad.position.set(0, terrainHeight(0, -8) + .61, -8);
+  const padY = terrainHeight(0, -8);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, .22, 48), new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: .82, metalness: .18 }));
+  pad.position.set(0, padY + .11, -8);
   pad.receiveShadow = true;
   world.add(pad);
-  const padRing = new THREE.Mesh(new THREE.TorusGeometry(4, .045, 6, 64), new THREE.MeshBasicMaterial({ color: 0x9cf2df }));
+  const padRing = new THREE.Mesh(new THREE.TorusGeometry(11.9, .06, 6, 64), new THREE.MeshBasicMaterial({ color: 0x9cf2df }));
   padRing.rotation.x = Math.PI / 2;
-  padRing.position.set(0, terrainHeight(0, -8) + .75, -8);
+  padRing.position.set(0, padY + .24, -8);
   world.add(padRing);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const lamp = new THREE.Mesh(shared.sphere, new THREE.MeshBasicMaterial({ color: 0xffd18c }));
-    lamp.scale.setScalar(.12);
-    lamp.position.set(Math.cos(i * Math.PI / 2) * 3.5, terrainHeight(0, -8) + .81, -8 + Math.sin(i * Math.PI / 2) * 3.5);
+    lamp.scale.setScalar(.16);
+    lamp.position.set(Math.cos(i * Math.PI / 4) * 10.4, padY + .29, -8 + Math.sin(i * Math.PI / 4) * 10.4);
     world.add(lamp);
   }
 }
-
 function makeOutpost() {
   const baseX = -23, baseZ = -20;
   const baseY = terrainHeight(baseX, baseZ);
@@ -1294,16 +2016,153 @@ function makeStars() {
   scene.add(stars);
 }
 
+function createPlanetEnvironment() {
+  planetaryEnvironment?.dispose();
+  scene.environment = null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const colorHex = (value) => `#${value.toString(16).padStart(6, '0')}`;
+  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, colorHex(activePlanet.skyUpper));
+  gradient.addColorStop(.42, colorHex(activePlanet.sky));
+  gradient.addColorStop(.56, colorHex(activePlanet.fog));
+  gradient.addColorStop(1, colorHex(activePlanet.dark));
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const random = seededRandom(Math.floor(activePlanet.seed * 1000) + 8183);
+  for (let i = 0; i < 44; i++) {
+    const x = random() * canvas.width;
+    const y = 55 + random() * 86;
+    const width = 12 + random() * 68;
+    const height = 2 + random() * 9;
+    context.fillStyle = `rgba(255,244,225,${.015 + random() * .035})`;
+    context.beginPath();
+    context.ellipse(x, y, width, height, (random() - .5) * .1, 0, Math.PI * 2);
+    context.fill();
+  }
+  const sunGlow = context.createRadialGradient(112, 94, 2, 112, 94, 78);
+  sunGlow.addColorStop(0, 'rgba(255,245,219,.82)');
+  sunGlow.addColorStop(.12, 'rgba(255,220,165,.36)');
+  sunGlow.addColorStop(1, 'rgba(255,195,132,0)');
+  context.fillStyle = sunGlow;
+  context.fillRect(24, 6, 176, 176);
+  planetaryEnvironment = new THREE.CanvasTexture(canvas);
+  planetaryEnvironment.mapping = THREE.EquirectangularReflectionMapping;
+  planetaryEnvironment.colorSpace = THREE.SRGBColorSpace;
+  scene.environment = planetaryEnvironment;
+  scene.environmentIntensity = .48;
+}
+
+function createDeepSpaceBackground() {
+  if (deepSpaceBackground) return deepSpaceBackground;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  if (!context) return new THREE.Color(0x050a16);
+  const base = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+  base.addColorStop(0, '#050914');
+  base.addColorStop(.48, '#101327');
+  base.addColorStop(1, '#070b18');
+  context.fillStyle = base;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const random = seededRandom(481027);
+  const nebulaColors = ['111,130,194', '130,82,156', '45,138,158', '196,112,107'];
+  for (let i = 0; i < 36; i++) {
+    const x = random() * canvas.width;
+    const y = 110 + random() * 280;
+    const radius = 30 + random() * 150;
+    const [red, green, blue] = nebulaColors[Math.floor(random() * nebulaColors.length)].split(',');
+    const haze = context.createRadialGradient(x, y, radius * .06, x, y, radius);
+    haze.addColorStop(0, `rgba(${red},${green},${blue},${.035 + random() * .035})`);
+    haze.addColorStop(.55, `rgba(${red},${green},${blue},${.018 + random() * .02})`);
+    haze.addColorStop(1, `rgba(${red},${green},${blue},0)`);
+    context.fillStyle = haze;
+    context.beginPath();
+    context.ellipse(x, y, radius * (1.3 + random()), radius * (.26 + random() * .28), -.28, 0, Math.PI * 2);
+    context.fill();
+  }
+  for (let i = 0; i < 1500; i++) {
+    const x = random() * canvas.width;
+    const y = random() * canvas.height;
+    const size = random() < .035 ? .9 + random() * 1.4 : .25 + random() * .45;
+    const alpha = .18 + random() * .64;
+    context.fillStyle = `rgba(218,231,255,${alpha})`;
+    context.fillRect(x, y, size, size);
+  }
+  deepSpaceBackground = new THREE.CanvasTexture(canvas);
+  deepSpaceBackground.mapping = THREE.EquirectangularReflectionMapping;
+  deepSpaceBackground.colorSpace = THREE.SRGBColorSpace;
+  return deepSpaceBackground;
+}
+
+function makeMoonTexture(seed, baseColor) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const base = [
+    (baseColor >> 16) & 255,
+    (baseColor >> 8) & 255,
+    baseColor & 255
+  ];
+  const image = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const broad = valueNoise(x / 40, y / 28, seed + 17);
+      const fine = valueNoise(x / 9, y / 8, seed + 53);
+      const variation = 1 + broad * .13 + fine * .035;
+      const index = (y * canvas.width + x) * 4;
+      image.data[index] = Math.min(255, base[0] * variation);
+      image.data[index + 1] = Math.min(255, base[1] * variation);
+      image.data[index + 2] = Math.min(255, base[2] * variation);
+      image.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const random = seededRandom(seed + 787);
+  for (let i = 0; i < 120; i++) {
+    const x = random() * canvas.width;
+    const y = random() * canvas.height;
+    const radius = 2 + random() * (i < 16 ? 12 : 5);
+    const crater = context.createRadialGradient(x - radius * .18, y - radius * .2, radius * .12, x, y, radius);
+    crater.addColorStop(0, 'rgba(22,28,34,.02)');
+    crater.addColorStop(.65, 'rgba(22,28,34,.12)');
+    crater.addColorStop(.88, 'rgba(15,21,28,.32)');
+    crater.addColorStop(1, 'rgba(235,240,235,.16)');
+    context.fillStyle = crater;
+    context.beginPath();
+    context.ellipse(x, y, radius * (1.1 + random() * .28), radius, 0, 0, Math.PI * 2);
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return texture;
+}
+
 function updateSky() {
   if (!skyDome) return;
   const colors = [];
   const positions = skyDome.geometry.attributes.position;
   const horizon = new THREE.Color(activePlanet.sky);
   const upper = new THREE.Color(activePlanet.skyUpper);
+  const scattering = new THREE.Color(0xffc991);
+  const sunDirection = new THREE.Vector3(-58, 61, -156).normalize();
   for (let i = 0; i < positions.count; i++) {
     const height = positions.getY(i) / 500;
     const mix = THREE.MathUtils.smoothstep(height, -.04, .72);
     const color = horizon.clone().lerp(upper, mix);
+    const sunDot = Math.max(0, (
+      positions.getX(i) * sunDirection.x
+      + positions.getY(i) * sunDirection.y
+      + positions.getZ(i) * sunDirection.z
+    ) / 500);
+    color.lerp(scattering, Math.pow(sunDot, 7) * .2 + Math.pow(sunDot, 52) * .68);
     colors.push(color.r, color.g, color.b);
   }
   skyDome.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -1335,33 +2194,34 @@ function createClouds() {
   const context = canvas.getContext('2d');
   const texture = context ? (() => {
     const random = seededRandom(9167 + Math.floor(activePlanet.seed));
-    const veil = context.createRadialGradient(128, 64, 10, 128, 64, 116);
-    veil.addColorStop(0, 'rgba(255,255,255,.38)');
-    veil.addColorStop(.42, 'rgba(255,255,255,.24)');
-    veil.addColorStop(.78, 'rgba(255,255,255,.08)');
-    veil.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = veil;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < 8; i++) {
-      const x = 62 + random() * 132;
-      const y = 30 + random() * 68;
-      const radius = 12 + random() * 25;
-      const puff = context.createRadialGradient(x, y, radius * .08, x, y, radius);
-      puff.addColorStop(0, `rgba(255,255,255,${.2 + random() * .18})`);
-      puff.addColorStop(.62, 'rgba(255,255,255,.12)');
+    for (let i = 0; i < 22; i++) {
+      const x = 20 + random() * 216;
+      const y = 28 + random() * 68;
+      const radius = 9 + random() * 27;
+      const shadow = context.createRadialGradient(x, y + radius * .28, 1, x, y + radius * .28, radius * 1.35);
+      shadow.addColorStop(0, 'rgba(45,55,72,.19)');
+      shadow.addColorStop(1, 'rgba(45,55,72,0)');
+      context.fillStyle = shadow;
+      context.beginPath();
+      context.ellipse(x, y + radius * .28, radius * 1.5, radius * .78, 0, 0, Math.PI * 2);
+      context.fill();
+      const puff = context.createRadialGradient(x - radius * .2, y - radius * .28, radius * .06, x, y, radius);
+      puff.addColorStop(0, `rgba(255,255,255,${.28 + random() * .22})`);
+      puff.addColorStop(.52, 'rgba(255,255,255,.23)');
+      puff.addColorStop(.82, 'rgba(255,255,255,.1)');
       puff.addColorStop(1, 'rgba(255,255,255,0)');
       context.fillStyle = puff;
       context.beginPath();
-      context.ellipse(x, y, radius * 1.35, radius * .75, random() * .25, 0, Math.PI * 2);
+      context.ellipse(x, y, radius * 1.4, radius * .82, (random() - .5) * .22, 0, Math.PI * 2);
       context.fill();
     }
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     return map;
   })() : null;
-  cloudMaterial = new THREE.SpriteMaterial({ map: texture, color: 0xffedd7, transparent: true, opacity: .46, depthWrite: false, fog: false });
+  cloudMaterial = new THREE.SpriteMaterial({ map: texture, color: activePlanet.cloudColor, transparent: true, opacity: .58, depthWrite: false, fog: false });
   const random = seededRandom(88731 + Math.floor(activePlanet.seed));
-  const clusterCount = activePlanet.biome === 'gas' ? 20 : activePlanet.biome === 'desert' ? 10 : 15;
+  const clusterCount = activePlanet.biome === 'gas' ? 24 : activePlanet.biome === 'desert' ? 14 : 19;
   for (let i = 0; i < clusterCount; i++) {
     const angle = random() * Math.PI * 2;
     const distance = i < 8 ? 8 + random() * 48 : 68 + random() * 190;
@@ -1371,12 +2231,12 @@ function createClouds() {
       activePlanet.cloudBase + random() * activePlanet.cloudThickness,
       Math.sin(angle) * distance
     );
-    const puffs = 1 + Math.floor(random() * 3);
+    const puffs = 2 + Math.floor(random() * 3);
     for (let puff = 0; puff < puffs; puff++) {
       const cloud = new THREE.Sprite(cloudMaterial);
       cloud.position.set((random() - .5) * 12, (random() - .5) * 6, (random() - .5) * 8);
       const cloudScale = activePlanet.biome === 'gas' ? 1.15 : 1;
-      cloud.scale.set((24 + random() * 30) * cloudScale, (10 + random() * 14) * cloudScale, 1);
+      cloud.scale.set((27 + random() * 34) * cloudScale, (13 + random() * 17) * cloudScale, 1);
       cloud.rotation.z = random() * Math.PI;
       cluster.add(cloud);
     }
@@ -1407,14 +2267,29 @@ function createWeather() {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 32;
+  const spriteContext = sprite.getContext('2d');
+  let particleTexture = null;
+  if (spriteContext) {
+    const glow = spriteContext.createRadialGradient(16, 16, 1, 16, 16, 16);
+    glow.addColorStop(0, 'rgba(255,255,255,.82)');
+    glow.addColorStop(.4, 'rgba(255,255,255,.36)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    spriteContext.fillStyle = glow;
+    spriteContext.fillRect(0, 0, 32, 32);
+    particleTexture = new THREE.CanvasTexture(sprite);
+  }
   const color = kind === 'snow' ? 0xe7f7ff
     : /TOXIC|ACID|FALLOUT|ION/.test(type) ? activePlanet.crystal
       : kind === 'rain' ? 0xc4d8df : activePlanet.light;
   weatherParticles = new THREE.Points(geometry, new THREE.PointsMaterial({
     color,
+    map: particleTexture,
     size: kind === 'snow' ? .38 : kind === 'rain' ? .22 : .62,
     transparent: true,
     opacity: kind === 'mist' ? .28 : .48,
+    alphaTest: .015,
     depthWrite: false,
     sizeAttenuation: true
   }));
@@ -1429,6 +2304,9 @@ function createWeather() {
 }
 
 function clearWorld() {
+  terrainBuildEpoch++;
+  terrainChunkQueue.length = 0;
+  farTerrainBuildEpoch++;
   if (ship?.parent === scene) {
     scene.remove(ship);
     disposeTree(ship);
@@ -1438,84 +2316,305 @@ function clearWorld() {
     disposeTree(child);
   }
   farTerrain = null;
+  horizonTerrain = null;
   resources = [];
   creatures.length = 0;
   floatingIslands.length = 0;
   windPlants.length = 0;
   animatedWater.length = 0;
   terrainChunks.clear();
+  surfaceRegionCache.clear();
   loadedCenterX = null;
   loadedCenterZ = null;
+  lastFarBucketX = null;
+  lastFarBucketZ = null;
   ship = null;
   shipLight = null;
+  atmosphericVelocity.set(0, 0, 0);
+  shipInteriorMode = false;
   terrainWeather = null;
   weatherParticles = null;
+  waterSurfaceLevel = 0;
+  underwater = false;
 }
 
 function buildWorld() {
   clearWorld();
   spaceFlight = false;
+  dockedStation = false;
+  shipInteriorMode = false;
+  if (station) {
+    station.userData.interior.visible = false;
+    station.userData.exterior.visible = true;
+  }
   world.visible = true;
   spaceSystem.visible = false;
   skyDome && (skyDome.visible = true);
   cloudSystem && (cloudSystem.visible = true);
   distantSystem.visible = true;
-  scene.background.setHex(activePlanet.sky);
-  const fogFar = activePlanet.biome === 'desert' ? 285 : activePlanet.biome === 'jelly' ? 205 : 235;
-  scene.fog = new THREE.Fog(activePlanet.fog, fogFar * .3, fogFar);
+  scene.background = new THREE.Color(activePlanet.sky);
+  const fogFar = activePlanet.biome === 'desert' ? 1180 : activePlanet.biome === 'jelly' ? 880 : 1040;
+  const stormy = /STORM|BLIZZARD|FOG|SPORE|SQUALL|ASHFALL/.test(activePlanet.weatherType);
+  const weatherVisibility = stormy ? .72 : 1;
+  planetaryFog = { color: activePlanet.fog, near: fogFar * .3 * weatherVisibility, far: fogFar * weatherVisibility };
+  scene.fog = new THREE.Fog(planetaryFog.color, planetaryFog.near, planetaryFog.far);
+  skyLight.color.setHex(activePlanet.skyUpper);
+  skyLight.groundColor.setHex(activePlanet.ground);
+  skyLight.intensity = 1.05;
+  sunlight.color.setHex(0xffe2bd);
+  createPlanetEnvironment();
   updateSky();
   createClouds();
   createWeather();
   const stars = scene.getObjectByName('stars');
-  if (stars) stars.material.opacity = .2;
+  if (stars) stars.material.opacity = .035;
   makeShip();
   makeOutpost();
-  if (activePlanet.hasWater) makeWater();
+  if (activePlanet.hasWater) {
+    makeWater();
+    makeRiver();
+  }
   updateTerrainChunks(true);
   makeDistantPlanets();
+  makeShootingStars();
 }
 
 function makePlanetTexture(planet) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
+  canvas.width = 512;
+  canvas.height = 256;
   const context = canvas.getContext('2d');
   if (!context) return null;
-  const base = `#${planet.color.toString(16).padStart(6, '0')}`;
-  context.fillStyle = base;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const random = seededRandom(Math.floor(planet.seed * 10000));
+  const image = context.createImageData(canvas.width, canvas.height);
+  const channels = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  const base = channels(planet.color);
+  const land = channels(planet.ground);
+  const high = channels(planet.light);
+  const dark = channels(planet.dark);
+  const water = channels(planet.waterColor || planet.dark);
+  const snow = channels(0xe9eee8);
+  const cloud = channels(0xf4f5ef);
+  const mix = (a, b, t) => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+  const smooth = (value, low, highValue) => {
+    const t = THREE.MathUtils.clamp((value - low) / (highValue - low), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
   for (let y = 0; y < canvas.height; y++) {
-    const wave = Math.sin(y * .13 + planet.seed) * 13 + Math.sin(y * .047 + planet.seed * 2) * 18;
-    const bandStrength = planet.biome === 'gas' ? .24 : .12;
-    context.fillStyle = wave > 0
-      ? `rgba(255,235,194,${Math.abs(wave) / 110 * bandStrength * 2})`
-      : `rgba(22,35,55,${Math.abs(wave) / 100 * bandStrength * 2})`;
-    context.fillRect(0, y, canvas.width, planet.biome === 'gas' ? 2 + Math.floor(random() * 4) : 1 + Math.floor(random() * 2));
+    const v = y / canvas.height;
+    const latitude = Math.abs(v - .5) * 2;
+    for (let x = 0; x < canvas.width; x++) {
+      const u = x / canvas.width;
+      const broad = valueNoise(u * 9, v * 5, planet.seed + 67);
+      const detail = valueNoise(u * 25, v * 14, planet.seed + 129);
+      const grain = valueNoise(u * 58, v * 32, planet.seed + 271);
+      const band = Math.sin(v * 82 + broad * 4 + detail * 1.5);
+      let color = base;
+      if (planet.biome === 'earthlike' || planet.biome === 'marsh' || planet.biome === 'toxic') {
+        const continent = smooth(broad + detail * .22, -.04, .2);
+        color = mix(water, land, continent);
+        color = mix(color, high, smooth(detail, .48, .82) * .28);
+        if (planet.biome === 'earthlike') {
+          color = mix(color, snow, smooth(latitude, .78, .96) * .84);
+          color = mix(color, cloud, smooth(valueNoise(u * 34, v * 20, planet.seed + 391), .38, .68) * .15);
+        }
+      } else if (planet.biome === 'gas') {
+        const stripe = .5 + .5 * Math.sin(v * 94 + broad * 8 + detail * 2);
+        color = mix(dark, base, .38 + stripe * .42);
+        color = mix(color, high, smooth(detail, .48, .83) * .32);
+      } else if (planet.biome === 'volcanic') {
+        const crust = mix(dark, land, smooth(broad + detail * .26, -.28, .36) * .75);
+        const fissure = smooth(1 - Math.abs(detail - broad * .42), .93, .997);
+        color = mix(crust, channels(0xff9a52), fissure * .62);
+      } else if (planet.biome === 'glacier') {
+        color = mix(dark, high, .36 + smooth(broad + detail * .28, -.2, .5) * .52);
+        color = mix(color, channels(0xe5f2f0), smooth(latitude, .8, 1) * .48);
+      } else if (planet.biome === 'desert' || planet.biome === 'barren') {
+        const dune = .5 + .5 * Math.sin(v * (planet.biome === 'desert' ? 160 : 96) + broad * 7 + detail * 2);
+        color = mix(land, high, .12 + dune * .28 + Math.max(0, broad) * .12);
+      } else if (planet.biome === 'sponge') {
+        const pore = smooth(Math.abs(detail + broad * .32), .5, .94);
+        color = mix(dark, land, .35 + smooth(broad, -.25, .48) * .42);
+        color = mix(color, dark, pore * .62);
+      } else if (planet.biome === 'jelly' || planet.biome === 'exotic' || planet.biome === 'radioactive') {
+        const glow = smooth(broad + detail * .3, -.05, .6);
+        color = mix(dark, base, .35 + glow * .54);
+        color = mix(color, high, smooth(grain, .24, .82) * .28);
+      } else {
+        color = mix(dark, land, .3 + smooth(broad + detail * .2, -.28, .54) * .5);
+        color = mix(color, high, smooth(grain, .34, .82) * .2);
+      }
+      const texture = 1 + grain * .075;
+      const index = (y * canvas.width + x) * 4;
+      image.data[index] = THREE.MathUtils.clamp(color[0] * texture, 0, 255);
+      image.data[index + 1] = THREE.MathUtils.clamp(color[1] * texture, 0, 255);
+      image.data[index + 2] = THREE.MathUtils.clamp(color[2] * texture, 0, 255);
+      image.data[index + 3] = 255;
+    }
   }
-  const markings = planet.biome === 'volcanic' ? 38 : planet.biome === 'gas' ? 30 : 26;
-  for (let i = 0; i < markings; i++) {
-    const y = random() * canvas.height;
-    context.beginPath();
-    const horizontal = planet.biome === 'gas';
-    context.ellipse(random() * canvas.width, y, horizontal ? 25 + random() * 90 : 8 + random() * 44, horizontal ? 2 + random() * 8 : 4 + random() * 17, random() * .2, 0, Math.PI * 2);
-    const darkMark = random() > .5;
-    context.fillStyle = darkMark
-      ? `rgba(22,35,55,${.04 + random() * .1})`
-      : `rgba(255,240,205,${.04 + random() * .1})`;
-    context.fill();
-  }
-  if (planet.biome === 'volcanic') {
-    for (let i = 0; i < 10; i++) {
-      context.beginPath();
-      context.ellipse(random() * canvas.width, random() * canvas.height, 3 + random() * 9, 2 + random() * 5, 0, 0, Math.PI * 2);
-      context.fillStyle = 'rgba(255,125,70,.34)';
-      context.fill();
+  context.putImageData(image, 0, 0);
+  if (planet.biome === 'gas') {
+    const random = seededRandom(Math.floor(planet.seed * 10000));
+    for (let i = 0; i < 9; i++) {
+      const y = 18 + random() * (canvas.height - 36);
+      const radius = 8 + random() * 21;
+      const storm = context.createRadialGradient(256 + (random() - .5) * 160, y, 2, 256, y, radius * 2.4);
+      storm.addColorStop(0, 'rgba(255,240,215,.3)');
+      storm.addColorStop(1, 'rgba(255,240,215,0)');
+      context.fillStyle = storm;
+      context.fillRect(0, y - radius * 2.4, canvas.width, radius * 4.8);
     }
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return texture;
+}
+
+function makeAsteroidField(parent, count, seed, radius, radialSpread, verticalSpread, surfaceField = false) {
+  const geometry = new THREE.IcosahedronGeometry(1, 1);
+  const vertices = geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const roughness = .82 + hash2(i, i * .73, seed) * .38;
+    vertices.setXYZ(i, vertices.getX(i) * roughness, vertices.getY(i) * roughness, vertices.getZ(i) * roughness);
+  }
+  vertices.needsUpdate = true;
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .88 });
+  const field = new THREE.InstancedMesh(geometry, material, count);
+  const random = seededRandom(seed);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const color = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const angle = random() * Math.PI * 2;
+    const distance = radius + (random() - .5) * radialSpread;
+    const altitude = surfaceField
+      ? 125 + Math.sin(angle * 2.7 + seed) * 62 + (random() - .5) * verticalSpread
+      : Math.sin(angle * 5 + seed) * 9 + (random() - .5) * verticalSpread;
+    position.set(Math.cos(angle) * distance, altitude, Math.sin(angle) * distance);
+    rotation.setFromEuler(new THREE.Euler(random() * Math.PI, random() * Math.PI, random() * Math.PI));
+    const size = .55 + Math.pow(random(), 2) * (surfaceField ? 4.2 : 5.2);
+    scale.set(size * (.72 + random() * .55), size * (.58 + random() * .56), size * (.72 + random() * .55));
+    matrix.compose(position, rotation, scale);
+    field.setMatrixAt(i, matrix);
+    color.setHSL(.08 + random() * .08, .08 + random() * .14, .2 + random() * .23);
+    field.setColorAt(i, color);
+  }
+  field.instanceMatrix.needsUpdate = true;
+  if (field.instanceColor) field.instanceColor.needsUpdate = true;
+  field.frustumCulled = false;
+  parent.add(field);
+  return field;
+}
+
+function makeShootingStars() {
+  for (const star of shootingStars) {
+    meteorSystem.remove(star.mesh);
+    star.mesh.geometry.dispose();
+    star.mesh.material.dispose();
+  }
+  shootingStars.length = 0;
+  const random = seededRandom(Math.floor(activePlanet.seed * 1000) + 38191);
+  for (let i = 0; i < 5; i++) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+    const material = new THREE.LineBasicMaterial({
+      color: i % 2 ? activePlanet.light : 0xffe6be,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false
+    });
+    const mesh = new THREE.Line(geometry, material);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    meteorSystem.add(mesh);
+    shootingStars.push({
+      mesh,
+      random: seededRandom(Math.floor(random() * 2147483646) + i * 983),
+      cooldown: random() * 8 + i * 1.4,
+      life: 0,
+      duration: 1.35 + random() * .9,
+      start: new THREE.Vector3(),
+      velocity: new THREE.Vector3()
+    });
+  }
+  meteorSystem.visible = true;
+}
+
+function updateShootingStars(delta) {
+  for (const star of shootingStars) {
+    if (!star.mesh.visible) {
+      star.cooldown -= delta;
+      if (star.cooldown > 0) continue;
+      const random = star.random;
+      const direction = new THREE.Vector3((random() - .5) * 1.2, -.22 - random() * .4, (random() - .5) * 1.2).normalize();
+      const tail = direction.clone().multiplyScalar(-24);
+      const position = star.mesh.geometry.attributes.position;
+      position.setXYZ(0, 0, 0, 0);
+      position.setXYZ(1, tail.x, tail.y, tail.z);
+      position.needsUpdate = true;
+      star.mesh.geometry.computeBoundingSphere();
+      star.start.set((random() - .5) * 760, 150 + random() * 360, (random() - .5) * 760);
+      star.velocity.copy(direction).multiplyScalar(44 + random() * 34);
+      star.life = 0;
+      star.duration = 1.35 + random() * .9;
+      star.mesh.visible = true;
+    }
+    star.life += delta;
+    if (star.life >= star.duration) {
+      star.mesh.visible = false;
+      star.cooldown = 3 + star.random() * 9;
+      continue;
+    }
+    star.mesh.position.copy(star.start).addScaledVector(star.velocity, star.life);
+    star.mesh.material.opacity = Math.sin(Math.PI * star.life / star.duration) * .92;
+  }
+}
+
+function makeAtmosphereShell(radius, color) {
+  const shell = new THREE.Mesh(shared.sphere, new THREE.ShaderMaterial({
+    uniforms: { glowColor: { value: new THREE.Color(color) } },
+    vertexShader: `
+      varying vec3 viewNormal;
+      varying vec3 viewDirection;
+      void main() {
+        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+        viewNormal = normalize(normalMatrix * normal);
+        viewDirection = normalize(-viewPosition.xyz);
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 glowColor;
+      varying vec3 viewNormal;
+      varying vec3 viewDirection;
+      void main() {
+        float fresnel = pow(1.0 - abs(dot(normalize(viewNormal), normalize(viewDirection))), 2.4);
+        float glow = smoothstep(0.0, 0.9, fresnel) * 0.54;
+        gl_FragColor = vec4(glowColor, glow);
+      }
+    `,
+    transparent: true,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }));
+  shell.scale.setScalar(radius * 1.055);
+  return shell;
+}
+
+function makeStation() {
+  const built = createStation(THREE, shared);
+  station = built.station;
+  stationPosition = built.position;
+  return station;
 }
 
 function createSpaceSystem() {
@@ -1536,10 +2635,7 @@ function createSpaceSystem() {
     globe.scale.setScalar(radius);
     globe.position.copy(spacePlanetPositions[planet.id]);
     spaceSystem.add(globe);
-    const atmosphere = new THREE.Mesh(
-      new THREE.SphereGeometry(radius * 1.035, 32, 24),
-      new THREE.MeshBasicMaterial({ color: planet.light, transparent: true, opacity: .1, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
+    const atmosphere = makeAtmosphereShell(radius, planet.light);
     atmosphere.position.copy(globe.position);
     spaceSystem.add(atmosphere);
     const planetSeed = coordinateSeed(planet.grid.x, planet.grid.y, planet.grid.z);
@@ -1553,16 +2649,41 @@ function createSpaceSystem() {
       spaceSystem.add(ring);
     }
   }
+  makeAsteroidField(spaceSystem, 280, Math.floor(activePlanet.seed * 1000) + 52711, 196, 74, 54);
+  spaceSystem.add(makeStation());
   spaceSystem.visible = true;
+}
+
+function makeSkyMoon(radius, orbitRadius, phase, speed, color, seed) {
+  const group = new THREE.Group();
+  const texture = makeMoonTexture(seed, color);
+  const surface = new THREE.Mesh(shared.sphere, new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: texture,
+    bumpMap: texture,
+    bumpScale: .16,
+    roughness: .96
+  }));
+  surface.scale.setScalar(radius);
+  group.add(surface);
+  const haze = makeAtmosphereShell(radius, activePlanet.light);
+  haze.scale.multiplyScalar(1.025);
+  group.add(haze);
+  group.userData.orbitRadius = orbitRadius;
+  group.userData.orbitPhase = phase;
+  group.userData.orbitSpeed = speed;
+  group.userData.orbitHeight = 142 + radius * 2;
+  group.userData.rotationSpeed = speed * .42;
+  distantSystem.add(group);
+  skyMoons.push(group);
 }
 
 function makeDistantPlanets() {
   for (const child of [...distantSystem.children]) {
     distantSystem.remove(child);
-    if (!Object.values(shared).includes(child.geometry)) child.geometry?.dispose();
-    child.material?.map?.dispose();
-    child.material?.dispose();
+    disposeTree(child);
   }
+  skyMoons.length = 0;
   const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xffc981 });
   const sun = new THREE.Mesh(shared.sphere, sunMaterial);
   sun.position.set(-58, 61, -156);
@@ -1584,6 +2705,8 @@ function makeDistantPlanets() {
     halo.scale.set(74, 74, 1);
     distantSystem.add(halo);
   }
+  makeSkyMoon(11.5, 226, .82, .0011, 0x9ca9aa, Math.floor(activePlanet.seed * 1000) + 71);
+  makeSkyMoon(5.8, 312, 2.42, -.00072, 0xc3b9a2, Math.floor(activePlanet.seed * 1000) + 113);
   const destinations = planets.filter(planet => planet.id !== activePlanet.id);
   destinations.forEach((planet) => {
     const texture = makePlanetTexture(planet);
@@ -1599,6 +2722,9 @@ function makeDistantPlanets() {
     orb.scale.setScalar(planet.biome === 'gas' ? 22 : 14 + seed % 10);
     orb.position.copy(direction.multiplyScalar(240));
     distantSystem.add(orb);
+    const atmosphere = makeAtmosphereShell(planet.biome === 'gas' ? 22 : 14 + seed % 10, planet.light);
+    atmosphere.position.copy(orb.position);
+    distantSystem.add(atmosphere);
     if (planet.biome === 'gas' || seed % 4 === 0) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(planet.biome === 'gas' ? 30 : 19, .16, 8, 96), new THREE.MeshBasicMaterial({ color: planet.light, transparent: true, opacity: .5, side: THREE.DoubleSide }));
       ring.position.copy(orb.position);
@@ -1606,19 +2732,21 @@ function makeDistantPlanets() {
       distantSystem.add(ring);
     }
   });
+  makeAsteroidField(distantSystem, 190, Math.floor(activePlanet.seed * 1000) + 9923, 470, 240, 110, true);
 }
 
 function updateDestinationButtons() {
+  const canSetCourse = player.ship || dockedStation;
   ui.destinationList.innerHTML = '';
   ui.chartDestinationList.innerHTML = '';
   planets.forEach((planet, index) => {
     const makeButton = (isModal) => {
       const button = document.createElement('button');
       button.className = `destination-button${planet.id === activePlanet.id ? ' current' : ''}${isModal ? ' chart-destination' : ''}`;
-      button.disabled = planet.id === activePlanet.id || (!player.ship && !isModal);
+      button.disabled = planet.id === activePlanet.id || (!canSetCourse && !isModal);
       button.innerHTML = `<span class="destination-orb" style="--orb-light:#${planet.light.toString(16).padStart(6, '0')};--orb-main:#${planet.color.toString(16).padStart(6, '0')};--orb-dark:#${planet.dark.toString(16).padStart(6, '0')};--orb-glow:#${planet.light.toString(16).padStart(6, '0')}"></span><span class="destination-copy"><strong>${planet.name}</strong><small>${planet.sub}</small></span><small>${planet.id === activePlanet.id ? 'HERE' : isModal ? 'SET COURSE ↗' : 'LAND'}</small>`;
       if (isModal) {
-        button.disabled = planet.id === activePlanet.id || !player.ship;
+        button.disabled = planet.id === activePlanet.id || !canSetCourse;
         if (planet.id !== activePlanet.id) button.addEventListener('click', () => {
           travelTo(planet);
           closeChart();
@@ -1629,20 +2757,31 @@ function updateDestinationButtons() {
     if (index < 4) ui.destinationList.appendChild(makeButton(false));
     ui.chartDestinationList.appendChild(makeButton(true));
   });
-  ui.chartFootnote.textContent = player.ship ? 'Choose a destination to set down' : 'Board your ship to travel between worlds';
+  ui.chartFootnote.textContent = canSetCourse ? 'Choose a destination to set down' : 'Board your ship to travel between worlds';
 }
 
 function updatePlanetCard() {
   const { x, y, z } = activePlanet.grid;
   ui.sector.textContent = `SECTOR ${x} · ${y} · ${z}`;
   ui.planetName.textContent = activePlanet.name;
-  ui.planetDescription.textContent = activePlanet.sub;
-  ui.planetWeather.textContent = `${activePlanet.weather} · ${activePlanet.weatherType.split(' ')[0]}`;
+  displayedTerrainZone = '';
+  updateTerrainRegionReadout();
+  const weatherName = weatherLabels[activePlanet.weatherType] || activePlanet.weatherType.split(' ')[0];
+  ui.planetWeather.textContent = `${activePlanet.weather} · ${weatherName}`;
   ui.planetWeather.title = `${activePlanet.weatherType} · ${activePlanet.weather}`;
   ui.planetVisual.style.setProperty('--planet-light', `#${activePlanet.light.toString(16).padStart(6, '0')}`);
   ui.planetVisual.style.setProperty('--planet-main', `#${activePlanet.color.toString(16).padStart(6, '0')}`);
   ui.planetVisual.style.setProperty('--planet-dark', `#${activePlanet.dark.toString(16).padStart(6, '0')}`);
   ui.planetVisual.style.setProperty('--planet-glow', `#${activePlanet.color.toString(16).padStart(6, '0')}`);
+}
+
+function updateTerrainRegionReadout() {
+  if (!ui.planetDescription) return;
+  const region = getTerrainRegionAt(player.x, player.z);
+  if (region.type === displayedTerrainZone) return;
+  displayedTerrainZone = region.type;
+  const planetTheme = activePlanet.sub.split(' · ')[0];
+  ui.planetDescription.textContent = `${planetTheme} · ${terrainZoneLabels[region.type] || 'FRONTIER'}`;
 }
 
 function toggleCinematicMode() {
@@ -1782,7 +2921,7 @@ function useOxygen() {
 }
 
 function buyEngineUpgrade() {
-  if (engineLevel >= 3 || inventory.crystal < 3 || inventory.alloy < 2 || player.ship) return;
+  if (engineLevel >= 3 || inventory.crystal < 3 || inventory.alloy < 2 || (player.ship && !dockedStation)) return;
   inventory.crystal -= 3;
   inventory.alloy -= 2;
   engineLevel++;
@@ -1805,6 +2944,7 @@ function showToast(message) {
 }
 
 function travelTo(planet) {
+  if (dockedStation) undockFromStation();
   if (!player.ship) {
     showToast('BOARD YOUR SHIP BEFORE CHARTING A NEW WORLD');
     return;
@@ -1815,7 +2955,7 @@ function travelTo(planet) {
   player.z = -8;
   player.yaw = 0;
   buildWorld();
-  player.shipY = terrainHeight(0, -8) + 1.32;
+  player.shipY = terrainHeight(0, -8) + 4.05;
   player.health = Math.max(player.health, 75);
   player.shield = 100;
   player.oxygen = 100;
@@ -1828,18 +2968,44 @@ function travelTo(planet) {
 function currentTarget() {
   let closest = null;
   let distance = Infinity;
-  if (player.ship) {
-    if (spaceFlight) return null;
-    const d = Math.hypot(player.x - ship.position.x, player.z - ship.position.z);
-    if (d < 7 && player.shipY <= terrainHeight(player.x, player.z) + 3.6) {
-      closest = { type: 'ship', distance: d, text: 'LAND & LEAVE SHIP' };
-      distance = d;
+  if (dockedStation) {
+    const airlockDistance = Math.hypot(player.x - stationPosition.x, player.z - (stationPosition.z + 12.5));
+    let closest = airlockDistance < 3.2
+      ? { type: 'airlock', distance: airlockDistance, text: 'RETURN TO SHIP' }
+      : null;
+    for (const console of station.userData.consoles) {
+      const consoleDistance = Math.hypot(player.x - (stationPosition.x + console.x), player.z - (stationPosition.z + console.z));
+      if (consoleDistance < 3 && (!closest || consoleDistance < closest.distance)) {
+        closest = { type: 'station-console', console, distance: consoleDistance, text: console.label };
+      }
     }
     return closest;
   }
-  const shipDistance = Math.hypot(player.x - ship.position.x, player.z - ship.position.z);
-  if (shipDistance < 5.3) {
-    closest = { type: 'ship', distance: shipDistance, text: 'BOARD SHIP' };
+  if (shipInteriorMode) {
+    const local = shipLocalPosition(player.x, player.z);
+    if (local.z < -8.7 && Math.abs(local.x) < 1.8) {
+      return { type: 'cockpit-seat', distance: Math.abs(local.z + 10), text: 'TAKE THE PILOT SEAT' };
+    }
+    if (local.z > 10.1 && Math.abs(local.x) < 2.8) {
+      return { type: 'ship-airlock', distance: Math.abs(local.z - 11.5), text: 'EXIT SHIP' };
+    }
+    if (local.z > 6.7 && local.z < 10.2 && Math.abs(local.x) < 2) {
+      return { type: 'ship-systems', distance: Math.hypot(local.x, local.z - 8.5), text: 'SERVICE SHIP SYSTEMS' };
+    }
+    return null;
+  }
+  if (player.ship) {
+    if (spaceFlight) return null;
+    const d = Math.hypot(player.x - ship.position.x, player.z - ship.position.z);
+    if (d < 14 && player.shipY <= terrainHeight(player.x, player.z) + 8) {
+      closest = { type: 'ship-exit', distance: d, text: 'LEAVE COCKPIT · EXPLORE SHIP' };
+    }
+    return closest;
+  }
+  const shipAirlock = shipWorldPoint(0, 0, 2.84 * ship.userData.shipScale);
+  const shipDistance = Math.hypot(player.x - shipAirlock.x, player.z - shipAirlock.z);
+  if (shipDistance < 5.5) {
+    closest = { type: 'ship-board', distance: shipDistance, text: 'BOARD SHIP · AIRLOCK' };
     distance = shipDistance;
   }
   for (const resource of resources) {
@@ -1850,15 +3016,150 @@ function currentTarget() {
       distance = d;
     }
   }
-  if (missionComplete && Math.hypot(player.x - ship.position.x, player.z - ship.position.z) < 5.3) {
-    closest = { type: 'ship', distance: shipDistance, text: 'BOARD SHIP · SET A COURSE' };
-  }
   return closest;
+}
+
+function shipLocalPosition(x, z) {
+  const relative = new THREE.Vector3(x - ship.position.x, 0, z - ship.position.z);
+  return relative.applyQuaternion(ship.quaternion.clone().invert());
+}
+
+function shipWorldPoint(x, y, z) {
+  return new THREE.Vector3(x, y, z).applyQuaternion(ship.quaternion).add(ship.position);
+}
+
+function setShipInteriorVisible(visible) {
+  ship.userData.interior.visible = visible;
+  ship.userData.cockpit.visible = !visible && cameraMode === 1;
+  for (const part of ship.userData.exteriorParts) part.visible = !visible;
+  for (const light of ship.userData.engineLights) light.visible = !visible;
+}
+
+function enterShipInterior(atCockpit = false) {
+  shipInteriorMode = true;
+  player.ship = false;
+  ui.missionHint.textContent = 'Walk the crew deck · engineering, research, quarters and airlock';
+  atmosphericVelocity.set(0, 0, 0);
+  player.pitch = 0;
+  setShipInteriorVisible(true);
+  const local = atCockpit ? new THREE.Vector3(0, ship.userData.interiorFloor + 1.72, -10.2) : new THREE.Vector3(0, ship.userData.interiorFloor + 1.72, 11.5);
+  const position = shipWorldPoint(local.x, local.y, local.z);
+  player.x = position.x;
+  player.y = position.y;
+  player.z = position.z;
+  player.yaw = ship.rotation.y;
+}
+
+function exitShipInterior() {
+  shipInteriorMode = false;
+  ui.missionHint.textContent = 'Use the pilot seat to fly, or return to the surface through the airlock';
+  setShipEngineState(ship, false);
+  setShipInteriorVisible(false);
+  const position = shipWorldPoint(0, 0, 14.5);
+  player.x = position.x;
+  player.z = position.z;
+  player.y = terrainHeight(player.x, player.z) + 1.72;
+  player.yaw = ship.rotation.y;
+}
+
+function stationContainsPoint(x, z) {
+  if (!station || !stationPosition) return false;
+  const localX = x - stationPosition.x;
+  const localZ = z - stationPosition.z;
+  const inside = station.userData.walkableAreas.some(area =>
+    localX >= area.minX && localX <= area.maxX && localZ >= area.minZ && localZ <= area.maxZ
+  );
+  if (!inside) return false;
+  return !station.userData.obstacles.some(obstacle =>
+    localX >= obstacle.minX && localX <= obstacle.maxX && localZ >= obstacle.minZ && localZ <= obstacle.maxZ
+  );
+}
+
+function moveStationPlayer(dx, dz) {
+  const nextX = player.x + dx;
+  if (stationContainsPoint(nextX, player.z)) player.x = nextX;
+  const nextZ = player.z + dz;
+  if (stationContainsPoint(player.x, nextZ)) player.z = nextZ;
+}
+
+function dockAtStation() {
+  if (!station || !stationPosition) return;
+  dockedStation = true;
+  shipInteriorMode = false;
+  spaceFlight = false;
+  spaceVelocity.set(0, 0, 0);
+  atmosphericVelocity.set(0, 0, 0);
+  if (ship) ship.visible = false;
+  world.visible = false;
+  spaceSystem.visible = true;
+  station.userData.interior.visible = true;
+  station.userData.exterior.visible = false;
+  player.ship = false;
+  player.x = stationPosition.x;
+  player.y = stationPosition.y + 1.72;
+  player.z = stationPosition.z + 12.5;
+  player.yaw = 0;
+  player.pitch = 0;
+  if (!renderer.xr.isPresenting) {
+    camera.position.set(player.x, player.y, player.z);
+    camera.rotation.set(0, 0, 0);
+  }
+  ui.mode.textContent = 'WAYFARER STATION';
+  ui.missionHint.textContent = 'Explore the habitat garden, medical bay and station concourse';
+  ui.shipHud.classList.remove('visible');
+  ui.reticle.classList.toggle('active', isLocked || fallbackPlaying || touchPlaying);
+  updateDestinationButtons();
+  showToast('DOCKING CLAMPS SECURE · WELCOME ABOARD');
+}
+
+function undockFromStation() {
+  if (!station || !stationPosition) return;
+  dockedStation = false;
+  station.userData.interior.visible = false;
+  station.userData.exterior.visible = true;
+  player.ship = true;
+  spaceFlight = true;
+  spaceVelocity.set(0, 0, 0);
+  player.x = stationPosition.x;
+  player.shipY = stationPosition.y;
+  player.z = stationPosition.z + 39;
+  player.yaw = Math.PI;
+  player.pitch = 0;
+  ui.missionHint.textContent = 'Thrust clear of the station · fly toward a world to land';
+  ship.visible = true;
+  ship.position.set(player.x, player.shipY, player.z);
+  ship.rotation.set(0, player.yaw, 0);
+  world.visible = false;
+  spaceSystem.visible = true;
+  cameraMode = 1;
+  updateDestinationButtons();
+  showToast('AIRLOCK SEALED · THRUST TO CLEAR THE STATION');
+}
+
+function findStationTarget() {
+  if (!stationPosition || !player.ship) return null;
+  const target = new THREE.Vector3(stationPosition.x, stationPosition.y, stationPosition.z + 35);
+  const position = new THREE.Vector3(player.x, player.shipY, player.z);
+  const offset = target.clone().sub(position);
+  const distance = offset.length();
+  const bearing = Math.atan2(offset.x, -offset.z) - player.yaw;
+  const direction = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+  const marker = direction[Math.round((((bearing % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+  return {
+    distance,
+    marker,
+    text: 'DOCK WITH WAYFARER STATION',
+    guidance: distance < 24
+      ? 'WAYFARER STATION · DOCKING RANGE · PRESS E'
+      : `WAYFARER STATION · ${Math.round(distance)} M · ${marker}${offset.y > 20 ? ' ABOVE' : offset.y < -20 ? ' BELOW' : ''}`
+  };
 }
 
 function enterSpaceFlight() {
   if (spaceFlight) return;
+  dockedStation = false;
   spaceFlight = true;
+  underwater = false;
   spaceVelocity.set(0, 0, 0);
   if (ship?.parent === world) {
     world.remove(ship);
@@ -1868,7 +3169,7 @@ function enterSpaceFlight() {
   if (skyDome) skyDome.visible = false;
   if (cloudSystem) cloudSystem.visible = false;
   distantSystem.visible = false;
-  scene.background.setHex(0x050a16);
+  scene.background = createDeepSpaceBackground();
   scene.fog = null;
   const stars = scene.getObjectByName('stars');
   if (stars) stars.material.opacity = .9;
@@ -1958,24 +3259,108 @@ function scanCreature() {
 }
 
 function interact() {
+  if (spaceFlight) {
+    const target = findStationTarget();
+    if (target && target.distance < 24) dockAtStation();
+    return;
+  }
   const target = currentTarget();
   if (!target) return;
-  if (target.type === 'ship') {
-    if (player.ship) {
-      player.ship = false;
-      player.x = ship.position.x + Math.sin(player.yaw) * 2;
-      player.z = ship.position.z + Math.cos(player.yaw) * 2;
-      player.y = terrainHeight(player.x, player.z) + 1.72;
-      showToast('SHIP SECURED · HAPPY EXPLORING');
+  if (target.type === 'airlock') {
+    undockFromStation();
+    return;
+  }
+  if (target.type === 'station-console') {
+    const service = target.console;
+    if (service.action === 'trade') {
+      if (inventory.ice < 2) {
+        showToast('EXCHANGE NEEDS 2 FROST GLASS');
+        return;
+      }
+      inventory.ice -= 2;
+      inventory.alloy++;
+      updateInventory();
+      showToast('EXCHANGE COMPLETE · 2 FROST GLASS → 1 STAR ALLOY');
+    } else if (service.action === 'garden') {
+      const packCount = Object.values(inventory).reduce((sum, value) => sum + value, 0) + supplies.oxygenCells;
+      if (packCount >= 24) {
+        showToast('BACKPACK FULL · MAKE ROOM BEFORE HARVESTING');
+        return;
+      }
+      inventory.ice++;
+      updateInventory();
+      showToast('HYDROPONIC SAMPLE SECURED · +1 FROST GLASS');
+    } else if (service.action === 'navigation') {
+      openChart();
+    } else if (service.action === 'research') {
+      const packCount = Object.values(inventory).reduce((sum, value) => sum + value, 0) + supplies.oxygenCells;
+      if (researchedWorlds.has(activePlanet.id)) {
+        showToast(`${activePlanet.name} SURVEY ALREADY LOGGED`);
+        return;
+      }
+      if (packCount >= 24) {
+        showToast('BACKPACK FULL · MAKE ROOM FOR THE SURVEY SAMPLE');
+        return;
+      }
+      researchedWorlds.add(activePlanet.id);
+      inventory.crystal++;
+      updateInventory();
+      showToast(`SURVEY DATA LOGGED · +1 SUN CRYSTAL · ${activePlanet.name}`);
+    } else if (service.action === 'engineering') {
+      player.health = 100;
+      player.shield = 100;
+      player.oxygen = 100;
+      ship.userData.power = 100;
+      ship.userData.hullIntegrity = 100;
+      setShipEngineState(ship, true);
+      updateVitals();
+      if (engineLevel < 3 && inventory.crystal >= 3 && inventory.alloy >= 2) buyEngineUpgrade();
+      else showToast('ENGINEERING SERVICE COMPLETE · HULL & POWER RESTORED');
     } else {
-      player.ship = true;
-      player.x = ship.position.x;
-      player.z = ship.position.z;
-      player.shipY = Math.max(ship.position.y, terrainHeight(player.x, player.z) + 1.32);
-      showToast('PIONEER ONLINE · FLIGHT SYSTEMS READY');
+      player.health = 100;
+      player.shield = 100;
+      player.oxygen = 100;
+      updateVitals();
+      showToast('MEDICAL SERVICE COMPLETE · SUIT FULLY RESTORED');
     }
+    return;
+  }
+  if (target.type === 'ship-exit') {
+    enterShipInterior(true);
+    showToast('COCKPIT HATCH OPEN · EXPLORE THE SHIP');
     updateDestinationButtons();
-    updateInventory();
+    return;
+  }
+  if (target.type === 'ship-board') {
+    enterShipInterior(false);
+    showToast('AIRLOCK CYCLED · WELCOME ABOARD');
+    return;
+  }
+  if (target.type === 'ship-airlock') {
+    exitShipInterior();
+    showToast('AIRLOCK CYCLED · YOU ARE BACK ON THE SURFACE');
+    return;
+  }
+  if (target.type === 'cockpit-seat') {
+    shipInteriorMode = false;
+    player.ship = true;
+    atmosphericVelocity.set(0, 0, 0);
+    player.x = ship.position.x;
+    player.z = ship.position.z;
+    player.shipY = ship.position.y;
+    player.yaw = ship.rotation.y;
+    ship.userData.interior.visible = false;
+    ship.userData.cockpit.visible = cameraMode === 1;
+    for (const part of ship.userData.exteriorParts) part.visible = true;
+    showToast('FLIGHT SYSTEMS ONLINE · READY FOR TAKEOFF');
+    updateDestinationButtons();
+    return;
+  }
+  if (target.type === 'ship-systems') {
+    ship.userData.power = 100;
+    ship.userData.hullIntegrity = 100;
+    setShipEngineState(ship, true);
+    showToast('SHIP SYSTEMS REPAIRED · POWER & HULL RESTORED');
     return;
   }
   const resource = target.object;
@@ -2085,6 +3470,52 @@ function onMouseMove(event) {
   player.pitch = THREE.MathUtils.clamp(player.pitch - event.movementY * .0018, -1.15, 1.15);
 }
 
+function updateXRInput() {
+  xrInput.moveX = 0;
+  xrInput.moveY = 0;
+  xrInput.turnX = 0;
+  xrInput.turnY = 0;
+  const session = renderer.xr.getSession();
+  if (!session) return;
+  for (const source of session.inputSources) {
+    if (!source.gamepad) continue;
+    const axes = source.gamepad.axes;
+    const axisX = axes.length >= 4 ? axes[2] : axes[0];
+    const axisY = axes.length >= 4 ? axes[3] : axes[1];
+    if (source.handedness === 'left' || !session.inputSources.some(input => input.handedness === 'left')) {
+      xrInput.moveX = Math.abs(axisX) > .16 ? axisX : 0;
+      xrInput.moveY = Math.abs(axisY) > .16 ? axisY : 0;
+    } else if (source.handedness === 'right') {
+      xrInput.turnX = Math.abs(axisX) > .16 ? axisX : 0;
+      xrInput.turnY = Math.abs(axisY) > .16 ? axisY : 0;
+    }
+  }
+}
+
+function updateXRReferenceSpace() {
+  if (!renderer.xr.isPresenting || !xrBaseReferenceSpace) return;
+  let referenceX = player.x;
+  let referenceZ = player.z;
+  let floorY = dockedStation
+    ? stationPosition.y
+    : shipInteriorMode
+      ? ship.position.y + ship.userData.interiorFloor
+    : player.ship
+      ? player.shipY - .75
+      : terrainHeight(player.x, player.z);
+  if (player.ship && !spaceFlight && cameraMode === 1) {
+    const cockpitPosition = shipWorldPoint(0, .15, -2.5 * ship.userData.shipScale + 1.45);
+    referenceX = cockpitPosition.x;
+    referenceZ = cockpitPosition.z;
+    floorY = ship.position.y - 1.45;
+  }
+  const key = `${referenceX.toFixed(2)},${floorY.toFixed(2)},${referenceZ.toFixed(2)}`;
+  if (key === xrReferenceOffsetKey) return;
+  xrReferenceOffsetKey = key;
+  const offset = new XRRigidTransform({ x: -referenceX, y: -floorY, z: -referenceZ });
+  renderer.xr.setReferenceSpace(xrBaseReferenceSpace.getOffsetReferenceSpace(offset));
+}
+
 function startFallback() {
   if (preferFallback) return;
   preferFallback = true;
@@ -2096,9 +3527,53 @@ function startFallback() {
   showToast('DRAG TO LOOK · WASD TO MOVE');
 }
 
+function shipInteriorContainsPoint(x, z) {
+  const local = shipLocalPosition(x, z);
+  const inside = (minX, maxX, minZ, maxZ) =>
+    local.x >= minX && local.x <= maxX && local.z >= minZ && local.z <= maxZ;
+  const inDeck = inside(-4.8, 4.8, -13.1, -7.65)
+    || inside(-1.9, 1.9, -8, 10.7)
+    || inside(-5.4, -1.7, -7.9, -3.2)
+    || inside(1.7, 5.4, -7.9, -3.2)
+    || inside(-5.4, -1.7, -2.7, 2)
+    || inside(1.7, 5.4, -2.7, 2)
+    || inside(-5.4, -1.7, 2.4, 7.1)
+    || inside(1.7, 5.4, 2.4, 7.1)
+    || inside(-3.7, 3.7, 6, 11)
+    || inside(-2.5, 2.5, 10.4, 13.2);
+  if (!inDeck) return false;
+  return !ship.userData.interiorObstacles.some(obstacle =>
+    local.x >= obstacle.minX && local.x <= obstacle.maxX && local.z >= obstacle.minZ && local.z <= obstacle.maxZ
+  );
+}
+
+function moveShipInteriorPlayer(dx, dz) {
+  const nextX = player.x + dx;
+  if (shipInteriorContainsPoint(nextX, player.z)) player.x = nextX;
+  const nextZ = player.z + dz;
+  if (shipInteriorContainsPoint(player.x, nextZ)) player.z = nextZ;
+}
+
 function updatePlayer(delta) {
-  const forward = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  updateXRInput();
+  if (renderer.xr.isPresenting && !player.ship) {
+    const xrForward = new THREE.Vector3();
+    renderer.xr.getCamera(camera).getWorldDirection(xrForward);
+    xrTurnOffset -= xrInput.turnX * 1.8 * delta;
+    player.yaw = Math.atan2(-xrForward.x, -xrForward.z) + xrTurnOffset;
+  }
+  const forward = THREE.MathUtils.clamp(
+    (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - xrInput.moveY,
+    -1, 1
+  );
+  const side = THREE.MathUtils.clamp(
+    (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + xrInput.moveX,
+    -1, 1
+  );
+  if (renderer.xr.isPresenting && player.ship) {
+    player.yaw -= xrInput.turnX * 1.8 * delta;
+    player.pitch = THREE.MathUtils.clamp(player.pitch - xrInput.turnY * 1.45 * delta, -1.15, 1.15);
+  }
   const moving = forward !== 0 || side !== 0;
   const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
@@ -2107,79 +3582,124 @@ function updatePlayer(delta) {
       const direction = new THREE.Vector3(-sin * Math.cos(player.pitch), Math.sin(player.pitch), -cos * Math.cos(player.pitch));
       const right = new THREE.Vector3(cos, 0, -sin);
       const vertical = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('ControlRight') ? 1 : 0);
-      const acceleration = boost ? 42 : 16;
+      const acceleration = ship.userData.engineOn
+        ? (boost ? 42 : 16) * (1 + (engineLevel - 1) * .18) * ship.userData.throttle
+        : 0;
       spaceVelocity.addScaledVector(direction, forward * acceleration * delta);
       spaceVelocity.addScaledVector(right, side * acceleration * .65 * delta);
       spaceVelocity.y += vertical * acceleration * .65 * delta;
-      spaceVelocity.multiplyScalar(Math.exp(-.38 * delta));
+      spaceVelocity.multiplyScalar(Math.exp(-(ship.userData.flightAssist ? .38 : .055) * delta));
       spaceVelocity.clampLength(0, boost ? 96 : 52);
       player.x += spaceVelocity.x * delta;
       player.shipY += spaceVelocity.y * delta;
       player.z += spaceVelocity.z * delta;
       ship.position.set(player.x, player.shipY, player.z);
+      const stationTarget = findStationTarget();
       for (const planet of planets) {
         if (planet.id === activePlanet.id) continue;
-        if (ship.position.distanceTo(spacePlanetPositions[planet.id]) < 190) {
+        if (stationTarget?.distance > 90 && ship.position.distanceTo(spacePlanetPositions[planet.id]) < 190) {
           beginAtmosphericEntry(planet);
           return;
         }
       }
       const targetPlanet = findSpaceTarget();
-      const guidance = targetPlanet
-        ? `FLY TOWARD ${targetPlanet.planet.name} · ${Math.round(targetPlanet.distance)} KM`
-        : 'TURN TOWARD A PLANET · THRUST TO LAND';
+      const guidance = stationTarget
+        ? stationTarget.guidance
+        : targetPlanet
+          ? `FLY TOWARD ${targetPlanet.planet.name} · ${Math.round(targetPlanet.distance)} KM`
+          : 'TURN TOWARD A PLANET · THRUST TO LAND';
       if (ui.missionHint.textContent !== guidance) ui.missionHint.textContent = guidance;
     } else {
-      const speed = player.speed * (boost ? 1.9 : 1);
-      player.x += (-sin * forward + cos * side) * speed * delta;
-      player.z += (-cos * forward - sin * side) * speed * delta;
-      if (keys.has('Space')) player.shipY += 13 * delta;
-      if (keys.has('ControlLeft') || keys.has('ControlRight')) player.shipY -= 13 * delta;
+      const acceleration = ship.userData.engineOn
+        ? (boost ? 25 : 11) * (1 + (engineLevel - 1) * .18) * ship.userData.throttle
+        : 0;
+      atmosphericVelocity.x += (-sin * forward + cos * side) * acceleration * delta;
+      atmosphericVelocity.z += (-cos * forward - sin * side) * acceleration * delta;
+      atmosphericVelocity.multiplyScalar(Math.exp(-(ship.userData.flightAssist ? 2.4 : .12) * delta));
+      atmosphericVelocity.clampLength(0, boost ? 28 : 18);
+      player.x += atmosphericVelocity.x * delta;
+      player.z += atmosphericVelocity.z * delta;
+      if (ship.userData.engineOn && keys.has('Space')) player.shipY += 13 * delta;
+      if (ship.userData.engineOn && (keys.has('ControlLeft') || keys.has('ControlRight'))) player.shipY -= 13 * delta;
       const groundHeight = terrainHeight(player.x, player.z);
-      player.shipY = Math.max(groundHeight + 1.2, Math.min(groundHeight + 96, player.shipY));
+      player.shipY = Math.max(groundHeight + 4.05, Math.min(groundHeight + 96, player.shipY));
       ship.position.set(player.x, player.shipY, player.z);
       if (player.shipY - groundHeight >= 88) enterSpaceFlight();
     }
     ship.rotation.y = player.yaw;
     ship.rotation.x = spaceFlight ? player.pitch : THREE.MathUtils.lerp(ship.rotation.x, side * -.13, .08);
     ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, forward * -.07, .08);
+    ship.userData.cockpit.visible = cameraMode === 1;
+    for (const part of ship.userData.exteriorParts) part.visible = cameraMode !== 1;
+    for (const light of ship.userData.engineLights) light.visible = cameraMode !== 1 && ship.userData.engineOn;
     shipLight.intensity = spaceFlight || player.shipY > terrainHeight(player.x, player.z) + 1.4 ? .8 : 0;
     ui.shipHud.classList.add('visible');
     ui.mode.textContent = spaceFlight ? 'INTERPLANETARY FLIGHT' : cameraMode === 1 ? 'SHIP · COCKPIT' : 'SHIP · EXTERIOR';
     const altitude = spaceFlight ? Math.round(spaceVelocity.length()) : Math.round(player.shipY - terrainHeight(player.x, player.z));
     ui.altitudeLabel.textContent = spaceFlight ? 'VELOCITY' : 'ALTITUDE';
-    ui.altitude.innerHTML = spaceFlight ? `${altitude} <small>KM/S</small>` : `${String(altitude).padStart(2, '0')} <small>M</small>`;
+    ui.altitude.innerHTML = spaceFlight ? `${altitude} <small>M/S</small>` : `${String(altitude).padStart(2, '0')} <small>M</small>`;
     ui.altitudeFill.style.width = `${Math.max(4, Math.min(100, altitude / 96 * 100))}%`;
     ui.viewText.textContent = cameraMode === 1 ? 'COCKPIT VIEW' : 'FOLLOW CAM';
-    const target = new THREE.Vector3(player.x, player.shipY + .6, player.z);
-    if (cameraMode === 0) {
-      const offset = new THREE.Vector3(Math.sin(player.yaw) * player.zoom, 3.4, Math.cos(player.yaw) * player.zoom);
-      camera.position.lerp(target.clone().add(offset), 1 - Math.exp(-5 * delta));
-      camera.lookAt(target.x, target.y, target.z);
-    } else {
-      camera.position.lerp(target.clone().add(new THREE.Vector3(0, .25, 0)), 1 - Math.exp(-8 * delta));
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = player.yaw;
-      camera.rotation.x = player.pitch * .75;
+    $('#ship-speed').textContent = String(Math.round(spaceFlight ? spaceVelocity.length() : atmosphericVelocity.length())).padStart(3, '0');
+    $('#ship-heading').textContent = `${String(Math.round(((player.yaw * 180 / Math.PI) % 360 + 360) % 360)).padStart(3, '0')}°`;
+    $('#ship-power').textContent = `${Math.round(ship.userData.power)}%`;
+    $('#ship-hull').textContent = `${Math.round(ship.userData.hullIntegrity)}%`;
+    $('#ship-engine').textContent = ship.userData.engineOn ? 'ONLINE' : 'OFF';
+    $('#ship-engine').classList.toggle('warning', !ship.userData.engineOn);
+    $('#ship-assist').textContent = ship.userData.flightAssist ? 'ON' : 'OFF';
+    $('#ship-gear').textContent = ship.userData.landingGearDown ? 'DOWN' : 'UP';
+    $('#ship-throttle').textContent = `${Math.round(ship.userData.throttle * 100)}%`;
+    if (!renderer.xr.isPresenting) {
+      if (cameraMode === 0) {
+        const target = new THREE.Vector3(player.x, player.shipY + .6, player.z);
+        const offset = new THREE.Vector3(Math.sin(player.yaw) * player.zoom, 3.4, Math.cos(player.yaw) * player.zoom);
+        camera.position.lerp(target.clone().add(offset), 1 - Math.exp(-5 * delta));
+        camera.lookAt(target.x, target.y, target.z);
+      } else {
+        const cockpitPosition = shipWorldPoint(0, .15, -2.5 * ship.userData.shipScale + 1.45);
+        camera.position.lerp(cockpitPosition, 1 - Math.exp(-8 * delta));
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch;
+      }
     }
+    updateShipSystems(ship, delta, spaceFlight ? spaceVelocity.length() : atmosphericVelocity.length(), player.yaw * 180 / Math.PI);
     ui.controlHint.innerHTML = spaceFlight
       ? '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>THRUST</span><i></i><span class="keycap">SHIFT</span><span>BOOST</span><i></i><span class="keycap">SPACE</span><span>RISE</span><i></i><span class="keycap">CTRL</span><span>FALL</span>'
       : '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>FLY</span><i></i><span class="keycap">SPACE</span><span>ASCEND</span><i></i><span class="keycap">CTRL</span><span>LAND</span><i></i><span class="keycap">M</span><span>CHART</span>';
   } else {
-    const speed = boost ? 15 : 7.5;
-    player.x += (-sin * forward + cos * side) * speed * delta;
-    player.z += (-cos * forward - sin * side) * speed * delta;
-    player.y = terrainHeight(player.x, player.z) + 1.72 + (moving ? Math.abs(Math.sin(performance.now() * .012)) * .055 : 0);
-    camera.position.set(player.x, player.y, player.z);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = player.yaw;
-    camera.rotation.x = player.pitch;
+    const speed = dockedStation ? boost ? 4.4 : 2.45 : shipInteriorMode ? boost ? 7.4 : 5.1 : boost ? 15 : 7.5;
+    const dx = (-sin * forward + cos * side) * speed * delta;
+    const dz = (-cos * forward - sin * side) * speed * delta;
+    if (dockedStation) {
+      moveStationPlayer(dx, dz);
+      player.y = stationPosition.y + 1.72;
+    } else if (shipInteriorMode) {
+      moveShipInteriorPlayer(dx, dz);
+      player.y = ship.position.y + ship.userData.interiorFloor + 1.72;
+    } else {
+      player.x += dx;
+      player.z += dz;
+      player.y = terrainHeight(player.x, player.z) + 1.72 + (moving ? Math.abs(Math.sin(performance.now() * .012)) * .055 : 0);
+    }
+    if (!renderer.xr.isPresenting) {
+      camera.position.set(player.x, player.y, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+    }
     ui.shipHud.classList.remove('visible');
-    ui.mode.textContent = 'ON FOOT';
-    ui.viewText.textContent = 'CLICK TO EXPLORE';
-    ui.controlHint.innerHTML = '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>MOVE</span><i></i><span class="keycap">E</span><span>USE</span><i></i><span class="keycap">F</span><span>SCAN</span><i></i><span class="keycap">T</span><span>TOOL</span><i></i><span class="keycap">G</span><span>SCULPT</span>';
+    ui.mode.textContent = dockedStation ? 'WAYFARER STATION' : shipInteriorMode ? 'SHIP · CREW DECK' : 'ON FOOT';
+    ui.viewText.textContent = dockedStation ? 'WAYFARER STATION' : shipInteriorMode ? 'SHIP INTERIOR' : 'CLICK TO EXPLORE';
+    ui.controlHint.innerHTML = dockedStation
+      ? '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>EXPLORE</span><i></i><span class="keycap">E</span><span>USE AIRLOCK</span><i></i><span>GARDEN · LAB · OBSERVATORY</span>'
+      : shipInteriorMode
+        ? '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>WALK THE DECK</span><i></i><span class="keycap">E</span><span>USE CONSOLE / AIRLOCK</span>'
+      : '<span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>MOVE</span><i></i><span class="keycap">E</span><span>USE</span><i></i><span class="keycap">F</span><span>SCAN</span><i></i><span class="keycap">T</span><span>TOOL</span><i></i><span class="keycap">G</span><span>SCULPT</span><i></i><span class="keycap">[ ]</span><span>SIZE</span>';
   }
-  if (!spaceFlight) updateTerrainChunks();
+  if (!spaceFlight && !dockedStation && !shipInteriorMode) updateTerrainChunks();
+  document.body.classList.toggle('cockpit-view', player.ship && cameraMode === 1 && !spaceFlight);
+  updateXRReferenceSpace();
   const coordinate = value => value < 0 ? `-${String(Math.abs(value)).padStart(2, '0')}` : String(value).padStart(3, '0');
   ui.coordinates.textContent = `X ${coordinate(Math.round(player.x))} · Z ${coordinate(Math.round(player.z))}`;
   if (!player.ship) ui.altitudeFoot.textContent = `ALT ${String(Math.max(1, Math.round(player.y - terrainHeight(player.x, player.z)))).padStart(2, '0')}M`;
@@ -2187,6 +3707,14 @@ function updatePlayer(delta) {
 
 function updateInteractions() {
   if (spaceFlight) {
+    const stationTarget = findStationTarget();
+    if (stationTarget && stationTarget.distance < 24) {
+      ui.prompt.classList.toggle('visible', isLocked || fallbackPlaying || touchPlaying || renderer.xr.isPresenting);
+      ui.promptKey.textContent = 'E';
+      ui.promptText.textContent = stationTarget.text;
+      ui.reticle.classList.add('target');
+      return;
+    }
     const target = findSpaceTarget();
     const approaching = target && target.distance < 180;
     ui.prompt.classList.toggle('visible', Boolean(approaching));
@@ -2196,14 +3724,14 @@ function updateInteractions() {
     return;
   }
   const target = currentTarget();
-  const nearbyCreature = !target && !player.ship ? findNearbyCreature(11) : null;
-  const showPrompt = Boolean(target || nearbyCreature) && (isLocked || fallbackPlaying || touchPlaying);
+  const nearbyCreature = !target && !player.ship && !shipInteriorMode && !dockedStation ? findNearbyCreature(11) : null;
+  const showPrompt = Boolean(target || nearbyCreature) && (isLocked || fallbackPlaying || touchPlaying || renderer.xr.isPresenting);
   ui.prompt.classList.toggle('visible', showPrompt);
   ui.reticle.classList.toggle('target', target?.type === 'resource');
   ui.promptKey.textContent = target ? 'E' : 'F';
   if (target) ui.promptText.textContent = target.text;
   else if (nearbyCreature) ui.promptText.textContent = `SCAN ${nearbyCreature.creature.userData.species.toUpperCase()}`;
-  if (!player.ship && !missionComplete) {
+  if (!player.ship && !shipInteriorMode && !missionComplete && !dockedStation) {
     const remaining = resources.filter(resource => !resource.userData.collected);
     if (!remaining.length) {
       ui.missionHint.textContent = 'All samples gathered here — choose another world';
@@ -2223,6 +3751,48 @@ function updateInteractions() {
       const direction = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round((((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
       ui.missionHint.textContent = distance < 3.6 ? 'Sample in reach — press E to collect' : `Nearest sample · ${Math.round(distance)}m ${direction}`;
     }
+  }
+}
+
+function updateUnderwaterEffects() {
+  if ((dockedStation || shipInteriorMode) && underwater) {
+    underwater = false;
+    scene.background = new THREE.Color(activePlanet.sky);
+    if (planetaryFog) scene.fog = new THREE.Fog(planetaryFog.color, planetaryFog.near, planetaryFog.far);
+    if (skyDome) skyDome.visible = true;
+    if (cloudSystem) cloudSystem.visible = true;
+    if (weatherParticles) weatherParticles.visible = true;
+    meteorSystem.visible = true;
+  }
+  if (dockedStation || shipInteriorMode) return;
+  const y = player.ship ? player.shipY : player.y;
+  const dx = (player.x - 2) / 24;
+  const dz = (player.z + 38) / 18;
+  const waterFootprint = activePlanet.oceanWorld || dx * dx + dz * dz < 1;
+  const submerged = !spaceFlight && activePlanet.hasWater && waterFootprint && y < waterSurfaceLevel - .35;
+  if (submerged === underwater) {
+    if (submerged) ui.mode.textContent = player.ship ? 'SHIP · SUBMERGED' : 'UNDERWATER';
+    return;
+  }
+  underwater = submerged;
+  if (submerged) {
+    const color = activePlanet.waterColor || 0x4e9e9c;
+    scene.background.setHex(color);
+    scene.fog = new THREE.Fog(color, 3, 54);
+    if (skyDome) skyDome.visible = false;
+    if (cloudSystem) cloudSystem.visible = false;
+    if (weatherParticles) weatherParticles.visible = false;
+    meteorSystem.visible = false;
+    ui.mode.textContent = player.ship ? 'SHIP · SUBMERGED' : 'UNDERWATER';
+    showToast('SUBMERGED · LIFE SUPPORT ACTIVE');
+  } else {
+    scene.background.setHex(activePlanet.sky);
+    if (planetaryFog) scene.fog = new THREE.Fog(planetaryFog.color, planetaryFog.near, planetaryFog.far);
+    if (skyDome) skyDome.visible = !spaceFlight;
+    if (cloudSystem) cloudSystem.visible = !spaceFlight;
+    if (weatherParticles) weatherParticles.visible = !spaceFlight;
+    meteorSystem.visible = true;
+    showToast('SURFACE AIR · ATMOSPHERE RESTORED');
   }
 }
 
@@ -2262,8 +3832,15 @@ function updateCreatures(delta, time) {
 
 let oxygenWarning = false;
 function updateSurvival(delta) {
+  if (dockedStation) {
+    player.oxygen = Math.min(100, player.oxygen + 12 * delta);
+    player.shield = Math.min(100, player.shield + 12 * delta);
+    player.health = Math.min(100, player.health + 5 * delta);
+    updateVitals();
+    return;
+  }
   const shipDistance = ship ? Math.hypot(player.x - ship.position.x, player.z - ship.position.z) : Infinity;
-  if (player.ship || shipDistance < 10) {
+  if (player.ship || shipInteriorMode || shipDistance < 10) {
     player.oxygen = Math.min(100, player.oxygen + 17 * delta);
     player.shield = Math.min(100, player.shield + 13 * delta);
     player.health = Math.min(100, player.health + 5 * delta);
@@ -2274,7 +3851,7 @@ function updateSurvival(delta) {
           : activePlanet.biome === 'toxic' || activePlanet.biome === 'radioactive' ? 1.8
             : activePlanet.biome === 'marsh' ? .8 : .28;
     const stormDrain = ['BLIZZARD', 'ACID RAIN', 'FALLOUT', 'ELECTRIC STORM'].includes(activePlanet.weatherType) ? 1.4 : 1;
-    const drain = climateDrain * stormDrain;
+    const drain = climateDrain * stormDrain + (underwater ? 1.4 : 0);
     player.oxygen = Math.max(0, player.oxygen - drain * delta);
     if (player.oxygen <= 0) {
       player.shield = Math.max(0, player.shield - 3.5 * delta);
@@ -2296,7 +3873,7 @@ function updateSurvival(delta) {
     player.y = terrainHeight(player.x, player.z) + 1.72;
     player.ship = false;
     if (ship) {
-      ship.position.set(0, terrainHeight(0, -8) + 1.32, -8);
+      ship.position.set(0, terrainHeight(0, -8) + 4.05, -8);
       player.shipY = ship.position.y;
     }
     showToast('SUIT SAFETY RECALL · BACK AT THE LANDING PAD');
@@ -2305,20 +3882,28 @@ function updateSurvival(delta) {
 }
 
 function animate() {
-  requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), .05);
-  const playing = isLocked || fallbackPlaying || touchPlaying;
+  const playing = isLocked || fallbackPlaying || touchPlaying || renderer.xr.isPresenting;
   if (playing) {
     updatePlayer(delta);
+    updateUnderwaterEffects();
     updateSurvival(delta);
   }
   const time = clock.elapsedTime;
+  if (station?.userData.ring && spaceSystem.visible) station.userData.ring.rotation.y += delta * .018;
   for (const effect of animatedWater) {
+    if (effect.follow) effect.mesh.position.set(player.x, waterSurfaceLevel, player.z);
     if (effect.surface) {
       const positions = effect.mesh.geometry.attributes.position;
       for (let i = 1; i < positions.count; i++) {
         positions.setZ(i, Math.sin(positions.getX(i) * 4 + time * 1.4 + effect.phase) * .012
           + Math.cos(positions.getY(i) * 5 - time) * .009);
+      }
+      positions.needsUpdate = true;
+    } else if (effect.flow) {
+      const positions = effect.mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        positions.setY(i, effect.baseHeights[i] + Math.sin(time * 2.2 + i * .8 + effect.phase) * .025);
       }
       positions.needsUpdate = true;
     } else {
@@ -2368,12 +3953,49 @@ function animate() {
   if (skyDome) skyDome.position.set(player.x, 0, player.z);
   if (cloudSystem) cloudSystem.position.set(player.x, 0, player.z);
   distantSystem.position.set(player.x, 0, player.z);
+  sunlight.position.set(player.x - 58, 61, player.z - 156);
+  sunlight.target.position.set(player.x, 0, player.z);
+  sunlight.target.updateMatrixWorld();
+  for (const moon of skyMoons) {
+    const orbit = time * moon.userData.orbitSpeed + moon.userData.orbitPhase;
+    moon.position.set(
+      Math.cos(orbit) * moon.userData.orbitRadius,
+      moon.userData.orbitHeight + Math.sin(orbit * .43) * 8,
+      Math.sin(orbit) * moon.userData.orbitRadius
+    );
+    moon.rotation.y += delta * moon.userData.rotationSpeed;
+  }
+  meteorSystem.position.set(player.x, player.ship ? player.shipY : 0, player.z);
+  updateShootingStars(delta);
   if (toastTimer > 0) {
     toastTimer -= delta;
     if (toastTimer <= 0) ui.toast.classList.remove('show');
   }
   if (playing) updateInteractions();
   renderer.render(scene, camera);
+}
+
+async function enterXR() {
+  const xr = navigator.xr;
+  if (!xr) {
+    showToast('WEBXR IS NOT AVAILABLE IN THIS BROWSER');
+    return;
+  }
+  try {
+    startAmbience();
+    const session = await xr.requestSession('immersive-vr', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['bounded-floor', 'hand-tracking', 'dom-overlay'],
+      domOverlay: { root: document.body }
+    });
+    await renderer.xr.setSession(session);
+    window.gameStarted = true;
+    ui.lock.classList.add('hidden');
+    ui.pause.classList.add('hidden');
+  } catch (error) {
+    console.error('Could not start the WebXR session.', error);
+    showToast(`VR COULD NOT START · ${error.message || 'CHECK HEADSET PERMISSIONS'}`);
+  }
 }
 
 createSky();
@@ -2389,6 +4011,33 @@ camera.rotation.y = player.yaw;
 renderer.domElement.addEventListener('click', () => { if (!window.gameStarted) return; if (!isLocked && !fallbackPlaying) requestLock(); });
 document.addEventListener('pointerlockchange', onPointerLockChange);
 document.addEventListener('mousemove', onMouseMove);
+renderer.xr.addEventListener('sessionstart', () => {
+  xrBaseReferenceSpace = renderer.xr.getReferenceSpace();
+  xrReferenceOffsetKey = '';
+  xrTurnOffset = 0;
+  updateXRReferenceSpace();
+  window.gameStarted = true;
+  ui.lock.classList.add('hidden');
+  ui.pause.classList.add('hidden');
+  const session = renderer.xr.getSession();
+  session?.addEventListener('select', interact);
+});
+renderer.xr.addEventListener('sessionend', () => {
+  xrBaseReferenceSpace = null;
+  xrReferenceOffsetKey = '';
+  xrTurnOffset = 0;
+  xrInput.moveX = 0;
+  xrInput.moveY = 0;
+  xrInput.turnX = 0;
+  xrInput.turnY = 0;
+  if (window.gameStarted) ui.pause.classList.remove('hidden');
+});
+if (navigator.xr) {
+  navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+    if (supported) ui.xrButton.classList.add('available');
+  }).catch((error) => console.warn('WebXR capability check failed.', error));
+}
+ui.xrButton.addEventListener('click', enterXR);
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if (touchPlaying && event.pointerType === 'touch') {
     touchLookPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -2441,10 +4090,28 @@ document.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.repeat) return;
   if (event.code === 'KeyE' && (isLocked || fallbackPlaying || touchPlaying)) interact();
-  if (event.code === 'KeyF' && (isLocked || fallbackPlaying || touchPlaying)) scanCreature();
-  if (event.code === 'KeyR' && (isLocked || fallbackPlaying || touchPlaying)) useOxygen();
-  if (event.code === 'KeyT' && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) cycleTerrainTool();
-  if (event.code === 'KeyG' && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) applyTerrainTool();
+  if (event.code === 'KeyF' && !player.ship && !shipInteriorMode && !dockedStation && (isLocked || fallbackPlaying || touchPlaying)) scanCreature();
+  if (event.code === 'KeyR' && !player.ship && !shipInteriorMode && !dockedStation && (isLocked || fallbackPlaying || touchPlaying)) useOxygen();
+  if (event.code === 'KeyB' && player.ship && (isLocked || fallbackPlaying || touchPlaying)) {
+    setShipEngineState(ship, !ship.userData.engineOn);
+    showToast(ship.userData.engineOn ? 'MAIN ENGINES ONLINE' : 'MAIN ENGINES OFF');
+  }
+  if (event.code === 'KeyV' && player.ship && (isLocked || fallbackPlaying || touchPlaying)) {
+    ship.userData.flightAssist = !ship.userData.flightAssist;
+    showToast(`FLIGHT ASSIST ${ship.userData.flightAssist ? 'ON' : 'OFF'}`);
+  }
+  if (event.code === 'KeyT' && !player.ship && !shipInteriorMode && !dockedStation && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) cycleTerrainTool();
+  if (event.code === 'KeyG' && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) {
+    if (player.ship) {
+      setShipLandingGear(ship, !ship.userData.landingGearDown);
+      showToast(`LANDING GEAR ${ship.userData.landingGearDown ? 'DEPLOYED' : 'RETRACTED'}`);
+    } else if (!shipInteriorMode && !dockedStation) applyTerrainTool();
+  }
+  if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && player.ship) {
+    ship.userData.throttle = THREE.MathUtils.clamp(ship.userData.throttle + (event.code === 'BracketRight' ? .1 : -.1), 0, 1);
+    showToast(`THROTTLE · ${Math.round(ship.userData.throttle * 100)}%`);
+  } else if (event.code === 'BracketLeft' && !shipInteriorMode && !dockedStation && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) resizeTerrainTool(-.5);
+  else if (event.code === 'BracketRight' && !shipInteriorMode && !dockedStation && (isLocked || fallbackPlaying || touchPlaying) && !chartOpen && !inventoryOpen) resizeTerrainTool(.5);
   if (event.code === 'KeyI' && (isLocked || fallbackPlaying || touchPlaying)) openInventory();
   if (event.code === 'KeyM' && (isLocked || fallbackPlaying || touchPlaying)) openChart();
   if (event.code === 'KeyC' && player.ship && (isLocked || fallbackPlaying || touchPlaying)) {
@@ -2516,6 +4183,8 @@ $('#touch-camera').addEventListener('click', () => {
 });
 $('#touch-terrain-tool').addEventListener('click', cycleTerrainTool);
 $('#touch-terrain-apply').addEventListener('click', applyTerrainTool);
+$('#touch-terrain-smaller').addEventListener('click', () => resizeTerrainTool(-.5));
+$('#touch-terrain-larger').addEventListener('click', () => resizeTerrainTool(.5));
 $('#upgrade-button').addEventListener('click', buyEngineUpgrade);
 ui.workshopUpgrade.addEventListener('click', buyEngineUpgrade);
 for (const button of document.querySelectorAll('.touch-pad [data-key], .touch-actions [data-key]')) {
@@ -2539,10 +4208,10 @@ $('#sound-button').addEventListener('click', (event) => {
   showToast(muted ? 'SOUND OFF' : 'SOUND ON');
 });
 window.addEventListener('blur', () => keys.clear());
-animate();
+renderer.setAnimationLoop(animate);
 
 function openChart() {
-  if (!player.ship) {
+  if (!player.ship && !dockedStation) {
     showToast('BOARD YOUR SHIP TO OPEN THE STAR CHART');
     return;
   }

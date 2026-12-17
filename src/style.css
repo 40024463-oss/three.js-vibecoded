@@ -28,6 +28,9 @@ button { font: inherit; }
 .topbar-divider { padding: 0 10px; color: #646d77; }
 .topbar-center #mode-label { color: #a4f0db; }
 .icon-button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.23); color: #e7e8e8; background: rgba(255,255,255,.07); cursor: pointer; font-size: 12px; }
+.xr-button { display: none; font: 600 9px var(--mono); letter-spacing: .08em; }
+.xr-button.available { display: block; border-color: rgba(156,242,223,.52); color: var(--aqua); box-shadow: 0 0 18px rgba(156,242,223,.1); }
+.xr-button.available:hover { background: rgba(156,242,223,.16); }
 .glass { background: rgba(14, 20, 32, .54); border: 1px solid rgba(239, 242, 255, .13); box-shadow: 0 10px 40px rgba(2, 6, 12, .13); backdrop-filter: blur(11px); }
 .mission-card { position: fixed; z-index: 2; top: 19%; left: 4.1%; width: 284px; padding: 23px 23px 19px; border-radius: 9px; }
 .eyebrow { color: #bfc5cd; font-size: 9px; letter-spacing: .15em; }
@@ -57,7 +60,7 @@ button { font: inherit; }
 .planet-info .eyebrow { color: #9c9faa; font-size: 8px; }
 .planet-info strong { font: 600 13px 'Space Grotesk', sans-serif; letter-spacing: .07em; }
 .planet-info > span:last-child { color: #a4a8b0; font: 8px var(--mono); letter-spacing: .08em; }
-.planet-weather { align-self: flex-start; margin: 1px 0 0 9px; color: #d8dce2; font: 10px var(--mono); }
+.planet-weather { align-self: flex-start; margin: 1px 0 0 9px; color: #d8dce2; font: 9px var(--mono); white-space: nowrap; }
 .resources-card, .systems-card { position: fixed; z-index: 2; right: 4.1%; width: 218px; padding: 16px; border-radius: 8px; }
 .resources-card { top: calc(19% + 80px); }
 .systems-card { top: calc(19% + 262px); }
@@ -173,7 +176,7 @@ button { font: inherit; }
 .coordinates { gap: 9px; }
 .coordinates-dot { height: 5px; width: 5px; }
 .coordinates-divider { width: 1px; height: 13px; background: rgba(255,255,255,.2); }
-.ship-hud { display: none; position: fixed; z-index: 2; bottom: 84px; left: 50%; width: 310px; padding: 14px 16px 12px; border-radius: 7px; transform: translateX(-50%); color: #e7f7f2; font-size: 8px; }
+.ship-hud { display: none; position: fixed; z-index: 2; bottom: 84px; left: 50%; width: 390px; padding: 14px 16px 12px; border-radius: 7px; transform: translateX(-50%); color: #e7f7f2; font-size: 8px; }
 .ship-hud.visible { display: block; }
 .ship-hud-top { font-size: 8px; }
 .ship-hud-top .live-dot { margin-right: 6px; }
@@ -183,6 +186,10 @@ button { font: inherit; }
 .altitude-meter { height: 3px; margin-top: 4px; background: rgba(255,255,255,.12); }
 .altitude-meter div { width: 4%; height: 100%; background: var(--aqua); box-shadow: 0 0 6px var(--aqua); }
 .ship-actions { display: flex; justify-content: space-between; gap: 5px; margin-top: 12px; color: #aab4bc; font-size: 7px; }
+.cockpit-readouts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 10px; margin-top: 11px; color: #8ea1a6; font-size: 7px; }
+.cockpit-readouts span { display: flex; justify-content: space-between; gap: 5px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.09); white-space: nowrap; }
+.cockpit-readouts b { color: #a8f4e3; font-weight: 400; }
+.cockpit-readouts b.warning { color: #ffac81; }
 .ship-actions kbd { min-width: 0; height: 16px; font-size: 7px; }
 .lock-overlay, .pause-overlay { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; background: rgba(4,8,15,.27); transition: opacity .3s, visibility .3s; }
 .lock-overlay.hidden, .pause-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -209,6 +216,13 @@ body.cinematic .ship-hud,
 body.cinematic .center-reticle,
 body.cinematic .interaction-prompt,
 body.cinematic .touch-controls { opacity: 0; pointer-events: none; }
+body.cockpit-view .mission-card,
+body.cockpit-view .planet-card,
+body.cockpit-view .resources-card,
+body.cockpit-view .systems-card,
+body.cockpit-view .bottom-hud,
+body.cockpit-view .center-reticle,
+body.cockpit-view .interaction-prompt { opacity: 0; pointer-events: none; }
 .topbar, .mission-card, .planet-card, .resources-card, .systems-card, .bottom-hud, .ship-hud, .center-reticle, .interaction-prompt, .touch-controls { transition: opacity .35s ease; }
 
 @media (max-width: 850px) {
@@ -250,7 +264,8 @@ body.cinematic .touch-controls { opacity: 0; pointer-events: none; }
   .control-hint i { margin: 0 1px; }
   .view-button { min-width: 150px; height: 34px; padding: 0 9px; font-size: 8px; }
   .coordinates { display: none; }
-  .ship-hud { bottom: 58px; width: min(300px, calc(100vw - 24px)); }
+  .ship-hud { bottom: 58px; width: min(390px, calc(100vw - 24px)); }
+  .ship-actions { flex-wrap: wrap; }
   .chart-modal { padding: 19px; }
   .inventory-modal { max-height: 88vh; padding: 17px; }
   .inventory-layout { grid-template-columns: 1fr; gap: 10px; margin-top: 15px; }

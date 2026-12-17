@@ -8,7 +8,12 @@
     <title>Sun Explorer — The frontier is yours</title>
     <link rel="stylesheet" href="./src/style.css" />
     <script type="importmap">
-      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" } }
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+        }
+      }
     </script>
   </head>
   <body>
@@ -21,7 +26,7 @@
         <span>SUN<span class="brand-light">EXPLORER</span></span>
       </a>
       <div class="topbar-center"><span class="live-dot"></span> <span id="sector-label">SECTOR 0 · 0 · 0</span> <span class="topbar-divider">/</span> <span id="mode-label">ON FOOT</span></div>
-      <div class="topbar-actions"><button class="icon-button" id="hud-button" aria-label="Toggle cinematic HUD" title="Hide interface (H)">◉</button><button class="icon-button" id="inventory-button" aria-label="Open inventory" title="Inventory (I)">▤</button><button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause game">Ⅱ</button><button class="icon-button" id="sound-button" aria-label="Toggle sound" title="Toggle sound">◖))</button></div>
+      <div class="topbar-actions"><button class="icon-button xr-button" id="xr-button" aria-label="Enter VR" title="Enter WebXR">VR</button><button class="icon-button" id="hud-button" aria-label="Toggle cinematic HUD" title="Hide interface (H)">◉</button><button class="icon-button" id="inventory-button" aria-label="Open inventory" title="Inventory (I)">▤</button><button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause game">Ⅱ</button><button class="icon-button" id="sound-button" aria-label="Toggle sound" title="Toggle sound">◖))</button></div>
     </header>
 
     <main>
@@ -76,10 +81,16 @@
       </section>
 
       <div class="ship-hud glass" id="ship-hud">
-        <div class="ship-hud-top"><span class="live-dot"></span> PIONEER · FLIGHT SYSTEMS</div>
+        <div class="ship-hud-top"><span class="live-dot"></span> WAYFARER · FLIGHT SYSTEMS</div>
         <div class="ship-altitude"><span>ALTITUDE</span><strong id="ship-altitude">02 <small>M</small></strong></div>
         <div class="altitude-meter"><div id="altitude-fill"></div></div>
-        <div class="ship-actions"><span><kbd>SPACE</kbd> ASCEND</span><span><kbd>CTRL</kbd> DESCEND</span><span><kbd>C</kbd> CAMERA</span><span><kbd>M</kbd> CHART</span></div>
+        <div class="cockpit-readouts">
+          <span>SPEED <b id="ship-speed">000</b></span><span>HDG <b id="ship-heading">000°</b></span>
+          <span>POWER <b id="ship-power">100%</b></span><span>HULL <b id="ship-hull">100%</b></span>
+          <span>ENGINE <b id="ship-engine">ONLINE</b></span><span>ASSIST <b id="ship-assist">ON</b></span>
+          <span>GEAR <b id="ship-gear">DOWN</b></span><span>THROTTLE <b id="ship-throttle">55%</b></span>
+        </div>
+        <div class="ship-actions"><span><kbd>WASD</kbd> FLY</span><span><kbd>B</kbd> ENGINE</span><span><kbd>V</kbd> ASSIST</span><span><kbd>G</kbd> GEAR</span><span><kbd>C</kbd> CAMERA</span><span><kbd>E</kbd> EXIT</span></div>
       </div>
 
       <section class="chart-overlay hidden" id="chart-overlay" aria-label="Star chart">
@@ -118,6 +129,8 @@
           <button id="touch-inventory" aria-label="Open inventory">▤</button>
           <button id="touch-terrain-tool" aria-label="Cycle terrain tool">T</button>
           <button id="touch-terrain-apply" aria-label="Apply terrain tool">G</button>
+          <button id="touch-terrain-smaller" aria-label="Decrease sculpt radius">−</button>
+          <button id="touch-terrain-larger" aria-label="Increase sculpt radius">+</button>
         </div>
         <span class="touch-look-hint">DRAG TO LOOK</span>
       </div>
@@ -128,7 +141,7 @@
           <h2>THE FRONTIER<br /><span>IS YOURS.</span></h2>
           <p>One small ship. A whole lot of somewhere.</p>
           <button id="start-button">BEGIN EXPLORING <span>↗</span></button>
-          <div class="lock-note" id="start-note">WASD TO MOVE <i>·</i> E TO INTERACT <i>·</i> ESC TO PAUSE</div>
+          <div class="lock-note" id="start-note">WASD MOVE <i>·</i> E INTERACT <i>·</i> T TOOL <i>·</i> G SCULPT <i>·</i> [ ] RADIUS</div>
         </div>
       </div>
 
