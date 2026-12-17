@@ -31,7 +31,7 @@ button { font: inherit; }
 .topbar-center #mode-label { color: #a4f0db; }
 .icon-button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.23); color: #e7e8e8; background: rgba(255,255,255,.07); cursor: pointer; font-size: 12px; }
 .xr-button { display: none; font: 600 9px var(--mono); letter-spacing: .08em; }
-.xr-button.available { display: block; border-color: rgba(156,242,223,.52); color: var(--aqua); box-shadow: 0 0 18px rgba(156,242,223,.1); }
+.xr-button.available { display: block; position: static !important; left: auto !important; bottom: auto !important; z-index: auto !important; width: auto !important; min-width: 34px; padding: 0 8px !important; border-color: rgba(156,242,223,.52) !important; border-radius: 17px !important; color: var(--aqua) !important; background: rgba(255,255,255,.07) !important; box-shadow: 0 0 18px rgba(156,242,223,.1); font: 600 9px var(--mono) !important; opacity: 1 !important; }
 .xr-button.available:hover { background: rgba(156,242,223,.16); }
 .glass { background: rgba(14, 20, 32, .54); border: 1px solid rgba(239, 242, 255, .13); box-shadow: 0 10px 40px rgba(2, 6, 12, .13); backdrop-filter: blur(11px); }
 .mission-card { position: fixed; z-index: 2; top: 19%; left: 4.1%; width: 284px; padding: 23px 23px 19px; border-radius: 9px; }

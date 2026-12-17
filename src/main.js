@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createShip, setShipEngineState, setShipLandingGear, updateShipSystems } from './ship.js';
 import { createStation } from './station.js';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
 
 const planetProfiles = [
   { biome: 'earthlike', prefix: 'VERDANT', sub: 'THE LIVING FRONTIER', color: 0x59866f, light: 0x91c98f, dark: 0x273b45, sky: 0xd4a28d, skyUpper: 0x5b7f9b, fog: 0xb9a797, ground: 0x596a58, hill: 0x7f9161, rock: 0x5e6256, crystal: 0xffc971, crystalName: 'Sun crystal', resource: 'crystal', temperature: [16, 24], cloudColor: 0xffedd7, cloudOpacity: .42, cloudBase: 48, cloudThickness: 44, hasWater: true, waterColor: 0x4e9e9c },
@@ -173,6 +174,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 document.querySelector('#game').appendChild(renderer.domElement);
+const xrRig = new THREE.Group();
+xrRig.add(camera);
+scene.add(xrRig);
 
 const skyLight = new THREE.HemisphereLight(0xdce9ff, 0x59664f, 1.05);
 scene.add(skyLight);
@@ -269,8 +273,7 @@ let dockedStation = false;
 let shipInteriorMode = false;
 let station = null;
 let stationPosition = null;
-let xrBaseReferenceSpace = null;
-let xrReferenceOffsetKey = '';
+let xrDesktopCameraState = null;
 let xrTurnOffset = 0;
 const xrInput = { moveX: 0, moveY: 0, turnX: 0, turnY: 0 };
 let missionComplete = false;
@@ -334,6 +337,16 @@ const ui = {
   engineLevel: $('#engine-level'),
   workshopUpgrade: $('#workshop-upgrade')
 };
+
+const xrButton = VRButton.createButton(renderer, {
+  optionalFeatures: ['hand-tracking', 'dom-overlay'],
+  domOverlay: { root: $('#xr-overlay-root') }
+});
+xrButton.id = 'xr-button';
+xrButton.className = 'icon-button xr-button';
+ui.xrButton.replaceWith(xrButton);
+ui.xrButton = xrButton;
+xrButton.addEventListener('click', startAmbience);
 
 function hash2(x, z, seed = activePlanet.seed) {
   const value = Math.sin(x * 127.1 + z * 311.7 + seed * 74.7) * 43758.5453;
@@ -3492,10 +3505,10 @@ function updateXRInput() {
   }
 }
 
-function updateXRReferenceSpace() {
-  if (!renderer.xr.isPresenting || !xrBaseReferenceSpace) return;
-  let referenceX = player.x;
-  let referenceZ = player.z;
+function updateXRPlayerRig() {
+  if (!renderer.xr.isPresenting) return;
+  let rigX = player.x;
+  let rigZ = player.z;
   let floorY = dockedStation
     ? stationPosition.y
     : shipInteriorMode
@@ -3505,15 +3518,12 @@ function updateXRReferenceSpace() {
       : terrainHeight(player.x, player.z);
   if (player.ship && !spaceFlight && cameraMode === 1) {
     const cockpitPosition = shipWorldPoint(0, .15, -2.5 * ship.userData.shipScale + 1.45);
-    referenceX = cockpitPosition.x;
-    referenceZ = cockpitPosition.z;
+    rigX = cockpitPosition.x;
+    rigZ = cockpitPosition.z;
     floorY = ship.position.y - 1.45;
   }
-  const key = `${referenceX.toFixed(2)},${floorY.toFixed(2)},${referenceZ.toFixed(2)}`;
-  if (key === xrReferenceOffsetKey) return;
-  xrReferenceOffsetKey = key;
-  const offset = new XRRigidTransform({ x: -referenceX, y: -floorY, z: -referenceZ });
-  renderer.xr.setReferenceSpace(xrBaseReferenceSpace.getOffsetReferenceSpace(offset));
+  xrRig.position.set(rigX, floorY, rigZ);
+  xrRig.rotation.y = player.ship ? player.yaw : xrTurnOffset;
 }
 
 function startFallback() {
@@ -3560,7 +3570,8 @@ function updatePlayer(delta) {
     const xrForward = new THREE.Vector3();
     renderer.xr.getCamera(camera).getWorldDirection(xrForward);
     xrTurnOffset -= xrInput.turnX * 1.8 * delta;
-    player.yaw = Math.atan2(-xrForward.x, -xrForward.z) + xrTurnOffset;
+    xrRig.rotation.y = xrTurnOffset;
+    player.yaw = Math.atan2(-xrForward.x, -xrForward.z);
   }
   const forward = THREE.MathUtils.clamp(
     (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - xrInput.moveY,
@@ -3699,7 +3710,7 @@ function updatePlayer(delta) {
   }
   if (!spaceFlight && !dockedStation && !shipInteriorMode) updateTerrainChunks();
   document.body.classList.toggle('cockpit-view', player.ship && cameraMode === 1 && !spaceFlight);
-  updateXRReferenceSpace();
+  updateXRPlayerRig();
   const coordinate = value => value < 0 ? `-${String(Math.abs(value)).padStart(2, '0')}` : String(value).padStart(3, '0');
   ui.coordinates.textContent = `X ${coordinate(Math.round(player.x))} · Z ${coordinate(Math.round(player.z))}`;
   if (!player.ship) ui.altitudeFoot.textContent = `ALT ${String(Math.max(1, Math.round(player.y - terrainHeight(player.x, player.z)))).padStart(2, '0')}M`;
@@ -3975,29 +3986,6 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-async function enterXR() {
-  const xr = navigator.xr;
-  if (!xr) {
-    showToast('WEBXR IS NOT AVAILABLE IN THIS BROWSER');
-    return;
-  }
-  try {
-    startAmbience();
-    const session = await xr.requestSession('immersive-vr', {
-      requiredFeatures: ['local-floor'],
-      optionalFeatures: ['bounded-floor', 'hand-tracking', 'dom-overlay'],
-      domOverlay: { root: document.querySelector('#xr-overlay-root') }
-    });
-    await renderer.xr.setSession(session);
-    window.gameStarted = true;
-    ui.lock.classList.add('hidden');
-    ui.pause.classList.add('hidden');
-  } catch (error) {
-    console.error('Could not start the WebXR session.', error);
-    showToast(`VR COULD NOT START · ${error.message || 'CHECK HEADSET PERMISSIONS'}`);
-  }
-}
-
 createSky();
 makeStars();
 buildWorld();
@@ -4012,10 +4000,15 @@ renderer.domElement.addEventListener('click', () => { if (!window.gameStarted) r
 document.addEventListener('pointerlockchange', onPointerLockChange);
 document.addEventListener('mousemove', onMouseMove);
 renderer.xr.addEventListener('sessionstart', () => {
-  xrBaseReferenceSpace = renderer.xr.getReferenceSpace();
-  xrReferenceOffsetKey = '';
-  xrTurnOffset = 0;
-  updateXRReferenceSpace();
+  xrDesktopCameraState = {
+    position: camera.position.clone(),
+    quaternion: camera.quaternion.clone(),
+    rotationOrder: camera.rotation.order
+  };
+  camera.position.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+  xrTurnOffset = player.yaw;
+  updateXRPlayerRig();
   window.gameStarted = true;
   ui.lock.classList.add('hidden');
   ui.pause.classList.add('hidden');
@@ -4023,8 +4016,15 @@ renderer.xr.addEventListener('sessionstart', () => {
   session?.addEventListener('select', interact);
 });
 renderer.xr.addEventListener('sessionend', () => {
-  xrBaseReferenceSpace = null;
-  xrReferenceOffsetKey = '';
+  xrRig.position.set(0, 0, 0);
+  xrRig.rotation.set(0, 0, 0);
+  if (xrDesktopCameraState) {
+    camera.rotation.order = xrDesktopCameraState.rotationOrder;
+    camera.position.copy(xrDesktopCameraState.position);
+    camera.quaternion.copy(xrDesktopCameraState.quaternion);
+    camera.updateMatrixWorld(true);
+    xrDesktopCameraState = null;
+  }
   xrTurnOffset = 0;
   xrInput.moveX = 0;
   xrInput.moveY = 0;
@@ -4037,7 +4037,6 @@ if (navigator.xr) {
     if (supported) ui.xrButton.classList.add('available');
   }).catch((error) => console.warn('WebXR capability check failed.', error));
 }
-ui.xrButton.addEventListener('click', enterXR);
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if (touchPlaying && event.pointerType === 'touch') {
     touchLookPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
