@@ -9,8 +9,20 @@ server window to stop it.
 
 The browser downloads Three.js from jsDelivr using the import map in
 `index.html`. WebXR is a native browser API; use a WebXR-capable headset browser
-and allow access to immersive VR. Browsers only expose WebXR on a secure origin,
-and `localhost` is treated as secure.
+and allow access to immersive VR. Browsers only expose WebXR on a secure origin.
+
+## Play on a Quest
+
+The local launcher is for the same computer: `localhost` on the Quest refers to
+the headset, not your PC. To play from the headset, publish this folder as a
+static site with HTTPS. For GitHub Pages, open the repository's **Settings →
+Pages**, choose **Deploy from a branch**, select the default branch and
+`/(root)`, then open the published `https://<owner>.github.io/<repository>/`
+address in Quest Browser.
+
+No Node.js, Vite, install, or build step is needed. The browser fetches the
+game's HTML, CSS, and JavaScript from the static site, and fetches Three.js from
+jsDelivr. Allow network access to both the site and the CDN.
 
 ## Controls
 

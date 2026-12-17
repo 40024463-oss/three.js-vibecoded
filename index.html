@@ -20,16 +20,17 @@
     <div id="game"></div>
     <div class="vignette"></div>
 
-    <header class="topbar">
+    <div id="xr-overlay-root">
+      <header class="topbar">
       <a class="brand" href="#" aria-label="Sun Explorer home">
         <span class="brand-mark">✳</span>
         <span>SUN<span class="brand-light">EXPLORER</span></span>
       </a>
       <div class="topbar-center"><span class="live-dot"></span> <span id="sector-label">SECTOR 0 · 0 · 0</span> <span class="topbar-divider">/</span> <span id="mode-label">ON FOOT</span></div>
       <div class="topbar-actions"><button class="icon-button xr-button" id="xr-button" aria-label="Enter VR" title="Enter WebXR">VR</button><button class="icon-button" id="hud-button" aria-label="Toggle cinematic HUD" title="Hide interface (H)">◉</button><button class="icon-button" id="inventory-button" aria-label="Open inventory" title="Inventory (I)">▤</button><button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause game">Ⅱ</button><button class="icon-button" id="sound-button" aria-label="Toggle sound" title="Toggle sound">◖))</button></div>
-    </header>
+      </header>
 
-    <main>
+      <main>
       <aside class="mission-card glass">
         <div class="eyebrow"><span class="eyebrow-line"></span> CURRENT MISSION</div>
         <h1>Small steps.<br /><span>New worlds.</span></h1>
@@ -148,7 +149,8 @@
       <div class="pause-overlay hidden" id="pause-overlay">
         <div class="pause-card glass"><span class="eyebrow">FLIGHT PAUSED</span><h2>Take your time.</h2><p>The stars aren't going anywhere.</p><button id="resume-button">BACK TO THE FRONTIER <span>↗</span></button></div>
       </div>
-    </main>
+      </main>
+    </div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

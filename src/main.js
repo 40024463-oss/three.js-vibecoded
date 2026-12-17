@@ -3986,7 +3986,7 @@ async function enterXR() {
     const session = await xr.requestSession('immersive-vr', {
       requiredFeatures: ['local-floor'],
       optionalFeatures: ['bounded-floor', 'hand-tracking', 'dom-overlay'],
-      domOverlay: { root: document.body }
+      domOverlay: { root: document.querySelector('#xr-overlay-root') }
     });
     await renderer.xr.setSession(session);
     window.gameStarted = true;
